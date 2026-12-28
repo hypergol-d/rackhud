@@ -21,7 +21,7 @@ if [[ -f src/rackhud/panel.py ]]; then
   python3 -B "$t/pi_fixture.py" | "$build/sim" --check-pi-frame
   printf 'Pi bridge encoder interoperability passed.\n'
 fi
-for check in 'setup|HTTPS://HYPRMINI.COM/START' 'setup-fallback|HTTPS://HYPRMINI.COM/START' 'setup-pi|https://example.org/rackhud?pin=42&mode=panel' 'qr-recall|HTTPS://HYPRMINI.COM/START'; do
+for check in 'setup|HTTPS://HYPRMINI.COM/RACKHUD/START' 'setup-fallback|HTTPS://HYPRMINI.COM/RACKHUD/START' 'setup-pi|https://example.org/rackhud?pin=42&mode=panel' 'qr-recall|HTTPS://HYPRMINI.COM/RACKHUD/START'; do
   actual=$(zbarimg --quiet --raw "$t/shots/${check%%|*}.png" 2>/dev/null)
   [[ "$actual" == "${check#*|}" ]] || { printf 'QR mismatch: %s\n' "$check"; exit 1; }
 done

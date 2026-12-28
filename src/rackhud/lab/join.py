@@ -64,7 +64,7 @@ command -v curl >/dev/null 2>&1 || { echo 'Install curl, then run the join comma
 [ "$(uname -s)" = Linux ] || fail "This system can't be added this way yet. Nothing was changed."
 if [ "$kind" = linux ]; then
     if [ -e /etc/truenas-release ] || [ -d /data/freenas-v1.db ] || [ -f /data/freenas-v1.db ]; then
-        fail 'TrueNAS uses an API key instead of this command. Steps: hyprmini.com/start#truenas. Nothing was changed.'
+        fail 'TrueNAS uses an API key instead of this command. Steps: hyprmini.com/rackhud/start#truenas. Nothing was changed.'
     fi
     if ! command -v systemctl >/dev/null 2>&1 || [ ! -d /run/systemd/system ]; then
         fail "This system doesn't use systemd, so it can't be added this way. Nothing was changed."

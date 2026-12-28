@@ -1,6 +1,6 @@
 # RackHUD setup app and its monitoring engine. Installed by the rackhud package.
 Types: deb
-URIs: https://hyprmini.com/apt
+URIs: https://hyprmini.com/rackhud/apt
 Suites: stable
 Components: main
 Architectures: arm64

@@ -188,7 +188,7 @@ void Ui::setup(Canvas& c,const App& a) {
     c.text(X,106,F::Subhead,Text,Bg,"RackHUD",W);
     c.text(X,143,F::Label,Label,Bg,"Scan or go to",W);
     c.text(X,163,F::Label,Text,Bg,"hyprmini.com",W);
-    c.text(X,180,F::Label,Text,Bg,"/start",W);
+    c.text(X,180,F::Label,Text,Bg,"/rackhud",W);
   }
   c.rect(0,Footer,Width,Height-Footer,Panel); c.rect(0,Footer,Width,1,Border);
   const char* status=a.note?"Menu opened on the 7 inch screen":a.forcedQr?"Use any control to leave the guide":

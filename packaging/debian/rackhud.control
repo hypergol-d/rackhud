@@ -5,7 +5,7 @@ Maintainer: @MAINT@
 Installed-Size: @SIZE@
 Section: admin
 Priority: optional
-Homepage: https://hyprmini.com/start
+Homepage: https://hyprmini.com/rackhud/start
 Depends: python3 (>= 3.11), chromium, esptool, openssl, network-manager, avahi-daemon, iproute2, systemd, rackhud-pulse
 Recommends: raspi-config, userconf-pi, rpi-eeprom
 Description: Setup wizard and homelab dashboard for the RackHUD console

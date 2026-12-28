@@ -9,7 +9,7 @@
 Run from this directory with `qrencode`, Chromium and Poppler installed:
 
 ```sh
-qrencode -t SVG -l M -m 4 -o start-qr.svg https://hyprmini.com/start
+qrencode -t SVG -l M -m 4 -o start-qr.svg https://hyprmini.com/rackhud/start
 profile=$(mktemp -d "${TMPDIR:?}/rackhud-print.XXXXXX")
 trap 'rm -rf -- "$profile"' EXIT
 print_pdf() {
@@ -21,6 +21,6 @@ print_pdf poe-warning-labels.pdf poe-warning-labels.html
 print_pdf poe-warning.pdf 'poe-warning-labels.html?single'
 ```
 
-Check the page dimensions with `pdfinfo`. To test the QR from the actual deliverable, render the front with `pdftoppm -f 1 -l 1 -r 180 -png quick-start.pdf "$profile/card"`, then run `zbarimg --raw "$profile/card-1.png"`. It must read `https://hyprmini.com/start`.
+Check the page dimensions with `pdfinfo`. To test the QR from the actual deliverable, render the front with `pdftoppm -f 1 -l 1 -r 180 -png quick-start.pdf "$profile/card"`, then run `zbarimg --raw "$profile/card-1.png"`. It must read `https://hyprmini.com/rackhud/start`.
 
 The setup guide’s browser screenshots are in `shots/`.

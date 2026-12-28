@@ -34,15 +34,15 @@ class H(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **k): super().__init__(*a, directory=root, **k)
     def log_message(self, *a): pass
     def do_GET(self):
-        if self.path.startswith("/apt/pool/"):  # what the Worker does: send packages to the release host
-            self.send_response(302); self.send_header("Location", "http://127.0.0.1:8931/github" + self.path[4:]); self.end_headers(); return
-        self.path = self.path.replace("/github/", "/").replace("/apt/", "/")
+        if self.path.startswith("/rackhud/apt/pool/"):  # what the Worker does: send packages to the release host
+            self.send_response(302); self.send_header("Location", "http://127.0.0.1:8931/github" + self.path[12:]); self.end_headers(); return
+        self.path = self.path.replace("/github/", "/").replace("/rackhud/apt/", "/")
         super().do_GET()
 http.server.ThreadingHTTPServer(("127.0.0.1", 8931), H).serve_forever()
 PY
 mkdebs 0.1.0; bash "$T/packaging/repo.sh" v0.1.0 | sed 's/^/  /'
 python3 "$T/serve.py" "$T/packaging/out/repo" & sleep 1
-sed "s#https://hyprmini.com/apt#http://127.0.0.1:8931/apt#" "$T/packaging/out/install" > "$T/install"
+sed "s#https://hyprmini.com#http://127.0.0.1:8931#" "$T/packaging/out/install" > "$T/install"
 podman rm -f repo-test >/dev/null 2>&1 || true
 podman run -d --name repo-test --network host --platform linux/arm64 -v "$T/install:/install:ro" -v "$PWD/../src/rackhud:/app/rackhud:ro" docker.io/library/debian:trixie-slim sleep 600 >/dev/null
 x() { podman exec repo-test sh -c "$1"; }

@@ -2,7 +2,7 @@
 
 The software for [RackHUD](https://hyprmini.com), a 1U panel for 10-inch homelab racks: a Raspberry Pi 5 behind a 7-inch touchscreen, plus a small ESP32-S3 screen with a knob.
 
-**Setting up a RackHUD? Follow the guide at [hyprmini.com/start](https://hyprmini.com/start).**
+**Setting up a RackHUD? Follow the guide at [hyprmini.com/rackhud/start](https://hyprmini.com/rackhud/start).**
 
 - A touchscreen setup wizard, then a dashboard for your homelab, any web page you choose, or the plain desktop.
 - Monitoring by an unmodified, pinned [Pulse](https://github.com/rcourtman/Pulse), running on the Pi.
@@ -13,7 +13,7 @@ The software for [RackHUD](https://hyprmini.com), a 1U panel for 10-inch homelab
 Use Raspberry Pi OS with desktop, 64-bit, based on Debian 13 (trixie):
 
 ```sh
-curl -fsSL https://hyprmini.com/install | sudo sh
+curl -fsSL https://hyprmini.com/rackhud/install | sudo sh
 ```
 
 It adds a signed package source and installs `rackhud`. To undo it: `sudo apt purge rackhud rackhud-pulse`.

@@ -3,7 +3,7 @@ import { initKeyboard } from './keyboard.js';
 import { dashboard, details, kind, status } from './dashboard.js';
 import { modes, textInput, modeChoices, loginForm, networkForm, regionForm, displayForm, panelStatus, sideChoice, knobInfo } from './forms.js';
 
-const guide='https://hyprmini.com/start';
+const guide='https://hyprmini.com/rackhud/start';
 const main=$('main'), bottom=$('bottom'), actions=$('top-actions'), dialog=$('dialog');
 const closeKeyboard=initKeyboard(()=>state?.local===true);
 const wizNames={welcome:'Welcome',login:'Login',network:'Network',region:'Region',mode:'Display',join:'Add systems',page:'Page address',panel:'Small screen',done:'Finish'};
@@ -92,7 +92,7 @@ function welcome(){
     svg('path',{d:'M4 48h164v59H4zM14 57h88v40H14zM110 57h38v40h-38zM15 116h142M4 112v8m164-8v8',stroke:'#686673',fill:'none'}),
     svg('path',{d:'M20 81h17l8-12 11 21 10-15 6 6h22M115 79h7v8h4V70h5v17h4V74h7',stroke:'currentColor','stroke-width':2,fill:'none'}),
     svg('circle',{cx:157,cy:78,r:4,fill:'currentColor'}),svg('path',{d:'M4 41v-8h164v8M4 27v12m164-12v12M14 101h88',stroke:'#686673',fill:'none'}));
-  return h('div',{class:'welcome'},h('div',{},h('p',{class:'eyebrow'},'First boot'),h('h1',{id:'screen-title',tabindex:'-1'},'Welcome to RackHUD'),h('p',{class:'lede'},'In a few short steps, you’ll connect this Pi and choose what the screen shows.'),h('p',{class:'muted footnote'},'Prefer your own OS? You can flash any OS to this card. See ',h('strong',{},'hyprmini.com/start'),'.')),h('div',{class:'plate'},rack,h('p',{},'RackHUD · 1U console')));
+  return h('div',{class:'welcome'},h('div',{},h('p',{class:'eyebrow'},'First boot'),h('h1',{id:'screen-title',tabindex:'-1'},'Welcome to RackHUD'),h('p',{class:'lede'},'In a few short steps, you’ll connect this Pi and choose what the screen shows.'),h('p',{class:'muted footnote'},'Prefer your own OS? You can flash any OS to this card. See ',h('strong',{},'hyprmini.com/rackhud/start'),'.')),h('div',{class:'plate'},rack,h('p',{},'RackHUD · 1U console')));
 }
 function wizard(){
   const steps=sequence(), index=steps.indexOf(step);
@@ -180,7 +180,7 @@ function joinArea(remote){
     catch(error){toast(error.message);}
     finally{scanButton.disabled=false;}
   },'','');
-  const help=h('div',{class:'join-help'},[['Proxmox','Datacenter → your node → Shell'],['Linux','Any terminal'],['Unraid','The terminal icon'],['Synology','SSH'],['TrueNAS','uses an API key: hyprmini.com/start#truenas']].map(([label,where])=>h('p',{},h('b',{},label),' · ',where)));
+  const help=h('div',{class:'join-help'},[['Proxmox','Datacenter → your node → Shell'],['Linux','Any terminal'],['Unraid','The terminal icon'],['Synology','SSH'],['TrueNAS','uses an API key: hyprmini.com/rackhud/start#truenas']].map(([label,where])=>h('p',{},h('b',{},label),' · ',where)));
   const tracking=h('div',{class:'join-tracking'},
     h('section',{class:'join-track'},h('h3',{},'Add attempts'),activity),
     h('section',{class:'join-track'},h('h3',{},screen==='menu-join'?'Monitored systems':'Connected systems'),connected));
@@ -282,7 +282,7 @@ function settings(){
       option('Restart',()=>confirmAction('Restart this Pi?','Monitoring on RackHUD will be interrupted for about half a minute.','Restart',async()=>{await api('power',{action:'reboot'});saveRestart({at:now(),offline:false,confirmed:true,setup:state.phase==='setup'});hideMenu();})),
       option('Shut down',()=>confirmAction('Shut down this Pi?','Once it has shut down, turn its power off and back on to start it again.','Shut down',async()=>{await api('power',{action:'poweroff'});put();main.replaceChildren(standby('Shutting down','Wait for the Pi to finish before disconnecting power.'));screen='poweroff';}))];
     if(unfinished){
-      work.append(intro('On this Pi','Menu','Close the menu to continue setup.'),h('div',{class:'join-layout'},h('div',{class:'menu-grid'},power),h('div',{class:'qr-card'},h('strong',{},'Setup guide'),qr(guide,'Scan to open the HyprMini setup guide'),muted('hyprmini.com/start'))));put();return;
+      work.append(intro('On this Pi','Menu','Close the menu to continue setup.'),h('div',{class:'join-layout'},h('div',{class:'menu-grid'},power),h('div',{class:'qr-card'},h('strong',{},'Setup guide'),qr(guide,'Scan to open the HyprMini setup guide'),muted('hyprmini.com/rackhud/start'))));put();return;
     }
     work.append(intro('On this Pi','Menu'),h('div',{class:'menu-grid'},
       entries.map(([key,label])=>option(label,()=>setting(key))),
@@ -319,7 +319,7 @@ function settings(){
     }
     work.append(intro('Monitoring','Full monitoring app'),box);put();load();return;
   }
-  work.append(intro('System','About RackHUD'),h('div',{class:'join-layout'},summary([['Version',state.version],['Model',state.device.model],['Operating system',state.device.os],['Address',state.net.ip||'Not connected'],['Hostname',state.device.hostname]]),h('div',{class:'qr-card'},h('strong',{},'Setup guide'),qr(guide,'Scan to open the HyprMini setup guide'),muted('hyprmini.com/start'))),muted('Monitoring uses Pulse. Fonts: Archivo and JetBrains Mono.','credits'));put();
+  work.append(intro('System','About RackHUD'),h('div',{class:'join-layout'},summary([['Version',state.version],['Model',state.device.model],['Operating system',state.device.os],['Address',state.net.ip||'Not connected'],['Hostname',state.device.hostname]]),h('div',{class:'qr-card'},h('strong',{},'Setup guide'),qr(guide,'Scan to open the HyprMini setup guide'),muted('hyprmini.com/rackhud/start'))),muted('Monitoring uses Pulse. Fonts: Archivo and JetBrains Mono.','credits'));put();
 }
 function standby(title,description,extra=null){return h('div',{class:'standby'},h('p',{class:'eyebrow'},'RackHUD'),h('h1',{id:'screen-title',tabindex:'-1',class:'wrap'},title),h('p',{class:'wrap'},description),extra);}
 function lan(){

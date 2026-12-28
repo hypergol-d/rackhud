@@ -4,7 +4,7 @@
 #include <stdint.h>
 namespace rh {
 constexpr int MaxLine=6143, MaxHosts=12, MaxGuests=40, MaxStorage=16, MaxAlerts=8;
-constexpr char DefaultUrl[]="HTTPS://HYPRMINI.COM/START";
+constexpr char DefaultUrl[]="HTTPS://HYPRMINI.COM/RACKHUD/START";
 enum class Type : uint8_t { Hello, Setup, Lab, Error, Side };
 struct Host { char name[21], kind; int status, cpu; int64_t memUsed, memTotal, uptime; double temp; int guestsUp, guests; };
 struct Guest { char name[21]; int host, status; char kind; };

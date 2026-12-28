@@ -4,9 +4,9 @@
 #   packaging/repo.sh [TAG]            default TAG: v$(cat VERSION)
 #
 # Output: packaging/out/repo
-#   dists/...           small, signed; served from hyprmini.com/apt/dists/
-#   pool/TAG/*.deb      big; hyprmini.com/apt/pool/TAG/x.deb redirects to the GitHub release TAG
-# Also writes packaging/out/install, the script behind hyprmini.com/install.
+#   dists/...           small, signed; served from hyprmini.com/rackhud/apt/dists/
+#   pool/TAG/*.deb      big; hyprmini.com/rackhud/apt/pool/TAG/x.deb redirects to the GitHub release TAG
+# Also writes packaging/out/install, the script behind hyprmini.com/rackhud/install.
 set -euo pipefail
 cd "$(dirname "$0")"
 TAG=${1:-v$(cat ../VERSION)}

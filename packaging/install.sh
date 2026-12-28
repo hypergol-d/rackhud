@@ -1,6 +1,6 @@
 #!/bin/sh
 # Adds the RackHUD software to a Raspberry Pi OS card you set up yourself.
-#   curl -fsSL https://hyprmini.com/install | sudo sh
+#   curl -fsSL https://hyprmini.com/rackhud/install | sudo sh
 # What it does: adds the signed HyprMini package source and installs the package "rackhud".
 # To undo it: sudo apt purge rackhud rackhud-pulse
 set -eu
@@ -8,7 +8,7 @@ set -eu
 stop() { echo "RackHUD: $*" >&2; exit 1; }
 
 main() {
-  [ "$(id -u)" = 0 ] || stop "run it with sudo: curl -fsSL https://hyprmini.com/install | sudo sh"
+  [ "$(id -u)" = 0 ] || stop "run it with sudo: curl -fsSL https://hyprmini.com/rackhud/install | sudo sh"
   command -v apt-get >/dev/null || stop "this only works on Raspberry Pi OS."
   [ "$(dpkg --print-architecture)" = arm64 ] || stop "this needs the 64-bit Raspberry Pi OS. Nothing was changed."
   codename=$(. /etc/os-release && echo "${VERSION_CODENAME:-unknown}")
@@ -21,7 +21,7 @@ main() {
 KEY
   cat > /etc/apt/sources.list.d/rackhud.sources <<'SRC'
 Types: deb
-URIs: https://hyprmini.com/apt
+URIs: https://hyprmini.com/rackhud/apt
 Suites: stable
 Components: main
 Architectures: arm64

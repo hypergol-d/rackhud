@@ -8,7 +8,7 @@ RackHUD (by HyprMini, hyprmini.com) is a 1U panel for 10-inch homelab racks: a R
 
 Each unit ships with a microSD card that is **official Raspberry Pi OS (64-bit, desktop) plus our package**. The buyer is a homelabber who may never have used a Pi. From first power-on:
 
-1. The small screen shows a QR code to `https://hyprmini.com/start`. The 7" boots into a full-screen setup wizard.
+1. The small screen shows a QR code to `https://hyprmini.com/rackhud/start`. The 7" boots into a full-screen setup wizard.
 2. The wizard: create a login, check the network, pick country/time zone and SSH on/off, then choose what the screen shows: **Monitor my homelab**, **A page I already have** (any URL), or **Just the desktop**.
 3. For monitoring, one short command is shown, for example `curl -fsSL http://192.168.1.50/add/K7QM | sh`. It works on Proxmox and on Linux, Raspberry Pi OS, Unraid and Synology. Pasting it on a system adds that system. A QR code lets the user continue on a laptop or phone, where copy and paste are easy.
 4. From then on the Pi boots to the dashboard, and the small screen switches from the QR code to live stats by itself.
@@ -177,7 +177,7 @@ USB serial, CH340C, 115200 8N1, one JSON object per line from the Pi (max 6143 b
 
 Pi to panel:
 - `{"t":"hello"}`: identify yourself.
-- `{"t":"setup","url":"HTTPS://HYPRMINI.COM/START","l1":"Setting up","l2":"Follow the 7-inch screen"}`: show this QR code and text.
+- `{"t":"setup","url":"HTTPS://HYPRMINI.COM/RACKHUD/START","l1":"Setting up","l2":"Follow the 7-inch screen"}`: show this QR code and text.
 - `{"t":"lab","sum":[hostsUp,hosts,guestsUp,guests,alerts],"h":[[name,kind,status,cpu,memUsedMB,memTotalMB,uptimeS,tempC,guestsUp,guests],...],"g":[[name,hostIndex,status,kind],...],"s":[[name,hostIndex,status,usedMB,totalMB],...],"a":[[level,text],...]}`. `cpu` is 0 to 1000 or -1; missing numbers are -1. `status`: 0 down, 1 up, 2 warn, 3 unknown. `kind`: the first letter of the snapshot kind, except Proxmox `x`; guests `v`, `l`, `c`. `level`: 1 warn, 2 critical. At most 12 hosts, 40 guests, 16 storage, 8 alerts; names cut to 20 characters, alert text to 48. Sent every 5 s.
 - `{"t":"err","msg":"No data yet"}`.
 - `{"t":"side","pi":"left"}` or `"right"`: which side the Pi is on, seen from the front. The rack panel mounts either way up, so this turns the picture over. The panel stores it. Sent after HELLO and on change. `left` is the default of a new panel.
@@ -188,7 +188,7 @@ Panel to Pi, each on its own line:
 - `EV side left`, `EV side right`: the picture was turned over with the buttons (knob and K0 held together for 2 s); the Pi saves it.
 - `EV knob 1`, `EV knob -1`, `EV push`, `EV hold`, `EV k0`, `EV k0hold`. The Pi reacts to `EV hold` (opens the RackHUD menu on the 7") and ignores the rest for now.
 
-With no Pi talking to it the panel shows the QR code to `HTTPS://HYPRMINI.COM/START`. After it has shown data and the Pi goes quiet for 35 s it keeps the last data and says so. Holding K0 shows the QR code again at any time.
+With no Pi talking to it the panel shows the QR code to `HTTPS://HYPRMINI.COM/RACKHUD/START`. After it has shown data and the Pi goes quiet for 35 s it keeps the last data and says so. Holding K0 shows the QR code again at any time.
 
 `firmware/dist/index.json`: `[{"id":"status","name":"Live stats","about":"...","version":"0.1.0","file":"rackhud-status-0.1.0.bin","offset":0,"sha256":"..."}]`. Each file is one merged image flashed at offset 0 with `esptool --chip esp32s3 --no-stub` (Debian's esptool has no stub).
 

@@ -16,7 +16,7 @@ import time
 
 LOG = logging.getLogger(__name__)
 HELLO = re.compile(rb'HELLO rackhud-panel 1 ([a-zA-Z0-9_.+-]{1,40}) ([a-zA-Z0-9_-]{1,40})')
-SETUP = {'t': 'setup', 'url': 'HTTPS://HYPRMINI.COM/START', 'l1': 'Setting up', 'l2': 'Follow the 7-inch screen'}
+SETUP = {'t': 'setup', 'url': 'HTTPS://HYPRMINI.COM/RACKHUD/START', 'l1': 'Setting up', 'l2': 'Follow the 7-inch screen'}
 NO_DATA = {'t': 'err', 'msg': 'No data yet'}
 PANEL_USB = {'1a86:7523', '1a86:55d3'}  # CH340C on the RackHUD board, CH343 on its sibling
 SIDES = ('left', 'right')  # where the Pi is, seen from the front: the panel mounts either way up
@@ -168,7 +168,7 @@ class PanelBridge:
         self.serial_idle.set()
         self.hello = threading.Event()
         self.thread = self.flashing = self.path = self.busy = self.error = None
-        self.version = '0.1.2' if dev else None
+        self.version = '0.1.6' if dev else None
         self.firmware = 'status' if dev else None
         self.connected = dev
         self.probed = set()
@@ -181,7 +181,7 @@ class PanelBridge:
                 return [row for row in data if isinstance(row, dict) and isinstance(row.get('id'), str)]
         except (OSError, ValueError, RecursionError):
             pass
-        return [dict(id='status', name='Live stats', about='Show live system stats.', version='0.1.2')] if self.dev else []
+        return [dict(id='status', name='Live stats', about='Show live system stats.', version='0.1.6')] if self.dev else []
 
     def firmwares(self):
         return [{key: row.get(key) for key in ('id', 'name', 'about', 'version')} for row in self.manifest()]
