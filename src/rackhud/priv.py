@@ -329,7 +329,8 @@ class Helper:
             atomic_json(UPDATE_FILE, {'busy': install, 'checking': not install, 'error': None}, 0o644)
             try:
                 run(['systemd-run', '--quiet', '--collect', '--unit=rackhud-update',
-                     '--setenv=PYTHONPATH=/usr/lib/rackhud', '/usr/bin/python3', '-m', 'rackhud.priv', '--update' if install else '--check-updates'])
+                     '--setenv=PYTHONPATH=/usr/lib/rackhud', '--setenv=PYTHONDONTWRITEBYTECODE=1',
+                     '/usr/bin/python3', '-m', 'rackhud.priv', '--update' if install else '--check-updates'])
             except PrivError as exc:
                 atomic_json(UPDATE_FILE, {'busy': False, 'checking': False, 'error': str(exc)}, 0o644)
                 raise

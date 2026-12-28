@@ -1,6 +1,8 @@
 #!/bin/sh
 set -e
 if [ "$1" = configure ] || [ "$1" = abort-upgrade ]; then
+  # Every release has the same file dates, so Python would keep using compiled copies of old files.
+  find /usr/lib/rackhud -name __pycache__ -type d -prune -exec rm -rf {} +
   systemd-sysusers rackhud.conf
   for u in rackhud-priv.socket rackhud.service; do
     deb-systemd-helper unmask "$u" >/dev/null || true

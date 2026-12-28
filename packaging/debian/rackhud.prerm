@@ -1,6 +1,7 @@
 #!/bin/sh
 set -e
 if [ "$1" = remove ]; then
+  find /usr/lib/rackhud -name __pycache__ -type d -prune -exec rm -rf {} + || true
   /usr/lib/rackhud/session/piwiz-shadow remove || true
   if [ -d /run/systemd/system ]; then
     deb-systemd-invoke stop rackhud-priv.socket rackhud.service >/dev/null || true
