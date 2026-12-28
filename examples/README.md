@@ -19,7 +19,7 @@ After the ESPHome first boot, add the device under **Settings → Devices & serv
 
 On the 7-inch screen, open the RackHUD menu and select **Small screen**. Choose **Starter sketch** if listed. The menu only lists packaged images. If Starter is not listed, or to install your own ESPHome build, use the Pi command line instead.
 
-The Pi must have a USB data link to the small screen. Units wired without PoE have no USB link between the Pi and the small screen; use a laptop instead.
+The Pi must have a USB data link to the small screen. On units wired without PoE, the panel’s USB-C port carries power, so run a separate USB cable from the Pi to the small screen behind the panel, or use a laptop.
 
 On the Pi, copy the merged image to the Pi and run `ls -l /dev/serial/by-id/` to identify the panel's serial port. Set `PORT` to the full path you found and `IMAGE` to the merged file:
 
