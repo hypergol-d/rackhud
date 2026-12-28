@@ -1,0 +1,19 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ] || [ "$1" = abort-upgrade ]; then
+  systemd-sysusers rackhud.conf
+  for u in rackhud-priv.socket rackhud.service; do
+    deb-systemd-helper unmask "$u" >/dev/null || true
+    if deb-systemd-helper --quiet was-enabled "$u"; then
+      deb-systemd-helper enable "$u" >/dev/null || true
+    else
+      deb-systemd-helper update-state "$u" >/dev/null || true
+    fi
+  done
+  # First boot: our wizard instead of the stock one. Does nothing once a login exists.
+  /usr/lib/rackhud/session/piwiz-shadow install || true
+  if [ -d /run/systemd/system ]; then
+    systemctl --system daemon-reload >/dev/null || true
+    deb-systemd-invoke restart rackhud-priv.socket rackhud.service >/dev/null || true
+  fi
+fi

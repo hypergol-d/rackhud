@@ -1,0 +1,682 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 HyprMini
+"""Supervise the RackHUD browser in the logged-in labwc session."""
+
+import argparse
+import base64
+import binascii
+import errno
+import fcntl
+import hashlib
+import http.client
+import json
+import logging
+import math
+import os
+from pathlib import Path
+import pwd
+import queue
+import re
+import select
+import signal
+import socket
+import struct
+import subprocess
+import tempfile
+import threading
+import time
+from dataclasses import dataclass
+from urllib.parse import urlencode, urlsplit
+
+LOG = logging.getLogger('rackhud-kiosk')
+HERE = Path(__file__).resolve().parent
+WIZARD = 'rpi-first-boot-wizard'
+
+
+def origin(url):
+    p = urlsplit(url)
+    if p.scheme not in ('http', 'https') or not p.hostname or p.username is not None:
+        raise ValueError('not an HTTP(S) URL')
+    return p.scheme, p.hostname, p.port or (443 if p.scheme == 'https' else 80)
+
+
+@dataclass(frozen=True)
+class Target:
+    mode: str
+    url: str
+    idle: float = 0
+    zoom: float = 1
+    pins: tuple = ()
+
+    @classmethod
+    def parse(cls, raw, home):
+        mode = raw['mode']
+        if mode not in ('setup', 'monitor', 'url', 'desktop'):
+            raise ValueError('unsupported display mode')
+        url = (raw.get('url') or home) if mode != 'url' else raw['url']
+        if not isinstance(url, str) or any(ord(c) <= 32 or ord(c) == 127 for c in url):
+            raise ValueError('invalid URL')
+        origin(url)
+        zoom = float(raw.get('zoom', 1))
+        idle = float(raw.get('idle_return', 60))
+        if not (0.25 <= zoom <= 5 and 0 <= idle < math.inf):
+            raise ValueError('invalid zoom or idle interval')
+        pins = set()
+        for pin in raw.get('pins', []):
+            try:
+                raw_pin = base64.b64decode(pin, validate=True)
+                if len(raw_pin) == 32 and base64.b64encode(raw_pin).decode() == pin:
+                    pins.add(pin)
+            except (TypeError, ValueError, binascii.Error):
+                pass
+        return cls(mode, url, idle, zoom, tuple(sorted(pins)))
+
+
+def away(url, home):
+    """Don't interrupt a same-origin sign-in or a canonical home redirect."""
+    try:
+        if origin(url) != origin(home):
+            return True
+        path = urlsplit(url).path.rstrip('/')
+        wanted = urlsplit(home)
+        if path == wanted.path.rstrip('/') and all(
+                not value or value == actual for value, actual in
+                ((wanted.query, urlsplit(url).query), (wanted.fragment, urlsplit(url).fragment))):
+            return False
+        return not re.search(r'/(?:login|sign[-_]?in|log[-_]?in|oauth2?|authorize|saml)(?:/|$)', path, re.I)
+    except ValueError:
+        return True
+
+
+def json_http(port, path, timeout):
+    # No proxies, redirects, or non-loopback connections for control traffic.
+    conn = http.client.HTTPConnection('127.0.0.1', port, timeout=timeout)
+    try:
+        conn.request('GET', path, headers={'Accept': 'application/json'})
+        with conn.getresponse() as response:
+            if response.status != 200:
+                raise ValueError('unexpected HTTP status')
+            raw = response.read(1024 * 1024 + 1)
+            if len(raw) > 1024 * 1024:
+                raise ValueError('control response is too large')
+            return json.loads(raw)
+    finally:
+        conn.close()
+
+
+def cdp(port, path, method, params=None):
+    """One CDP command over a bounded RFC 6455 connection, Chromium on loopback only."""
+    if not re.fullmatch(r'/devtools/(page|browser)/[\w-]+', path, re.ASCII):
+        raise ValueError('invalid DevTools path')
+    key = base64.b64encode(os.urandom(16)).decode()
+    accept = base64.b64encode(hashlib.sha1((key +
+        '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').encode()).digest()).decode()
+    with socket.create_connection(('127.0.0.1', port), timeout=1.5) as sock, sock.makefile('rb') as wire:
+        sock.sendall((f'GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n'
+                      'Upgrade: websocket\r\nConnection: Upgrade\r\n'
+                      f'Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: {key}\r\n\r\n').encode())
+        headers = http.client.parse_headers(wire) if wire.readline(1024).split()[1:2] == [b'101'] else {}
+        if headers.get('Sec-WebSocket-Accept') != accept:
+            raise ValueError('DevTools handshake failed')
+
+        def send(opcode, data):
+            length = len(data)
+            if length < 126:
+                size = bytes((128 | length,))
+            elif length <= 65535:
+                size = b'\xfe' + struct.pack('!H', length)
+            else:
+                size = b'\xff' + struct.pack('!Q', length)
+            mask = os.urandom(4)
+            sock.sendall(bytes((128 | opcode,)) + size + mask +
+                         bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
+
+        def read(n):
+            buf = wire.read(n)
+            if len(buf) != n:
+                raise ConnectionError('DevTools disconnected')
+            return buf
+
+        send(1, json.dumps({'id': 1, 'method': method, 'params': params or {}}).encode())
+        message = bytearray()
+        end = time.monotonic() + 2.0
+        while time.monotonic() < end:
+            kind, size = read(2)
+            if size & 128 or kind & 112:
+                raise ValueError('unexpected DevTools frame')
+            if size == 126:
+                size = struct.unpack('!H', read(2))[0]
+            elif size == 127:
+                size = struct.unpack('!Q', read(8))[0]
+            if size + len(message) > 2 * 1024 * 1024:
+                raise ValueError('DevTools frame is too large')
+            data = read(size)
+            opcode = kind & 15
+            if opcode == 8:
+                raise ConnectionError('DevTools disconnected')
+            if opcode == 9:
+                send(10, data)
+            if opcode not in (0, 1):
+                continue
+            message += data
+            if kind & 128:
+                result = json.loads(message)
+                message.clear()
+                if result.get('method') == 'Inspector.targetCrashed':
+                    raise RendererCrash
+                if result.get('id') == 1:
+                    if 'error' in result:
+                        raise ValueError('DevTools rejected command')
+                    return result.get('result', {})
+        raise TimeoutError('DevTools did not answer')
+
+
+class RendererCrash(Exception):
+    pass
+
+
+class ProfileBusy(Exception):
+    pass
+
+
+def prepare_profile(profile, zoom):
+    profile.mkdir(parents=True, exist_ok=True, mode=0o700)
+    lock = profile / 'SingletonLock'
+    try:
+        pid = int(os.readlink(lock).rsplit('-', 1)[1])
+        if pid > 1:
+            argv = (Path('/proc') / str(pid) / 'cmdline').read_bytes().split(b'\0')
+            if os.fsencode(f'--user-data-dir={profile}') in argv:
+                raise ProfileBusy
+    except (FileNotFoundError, ProcessLookupError, IndexError, ValueError):
+        pass
+    except PermissionError:
+        raise ProfileBusy from None
+    for name in ('SingletonLock', 'SingletonCookie', 'SingletonSocket', 'DevToolsActivePort'):
+        (profile / name).unlink(missing_ok=True)
+    prefs = profile / 'Default/Preferences'
+    prefs.parent.mkdir(mode=0o700, exist_ok=True)
+    try:
+        data = json.loads(prefs.read_text())
+    except (FileNotFoundError, ValueError):
+        data = {}
+    # Chromium's default storage partition is relative to the profile root: 'x' + hex('').
+    # This is native browser zoom, not compositor or bitmap scaling. No per-site overrides.
+    partition = data.setdefault('partition', {})
+    partition['default_zoom_level'] = {'x': math.log(zoom, 1.2)}
+    partition.pop('per_host_zoom_levels', None)
+    browser = data.setdefault('browser', {})
+    browser['check_default_browser'] = False
+    settings = data.setdefault('profile', {})
+    settings.setdefault('default_content_setting_values', {})['notifications'] = 2
+    settings['exit_type'] = 'Normal'
+    settings['exited_cleanly'] = True
+    # Never offer to keep the new login or a dashboard's password: this screen is shared and the store is plain.
+    settings['password_manager_enabled'] = False
+    data['credentials_enable_service'] = False
+    # Keep changes atomic, and keep cookies/local storage in their existing files.
+    with tempfile.NamedTemporaryFile('w', dir=prefs.parent, delete=False) as f:
+        staged = Path(f.name)
+        try:
+            json.dump(data, f)
+            f.flush()
+            staged.replace(prefs)
+        finally:
+            staged.unlink(missing_ok=True)
+
+
+class IdleInhibitor:
+    """Use labwc's Wayland idle-inhibit protocol, scoped to this connection.
+
+    Labwc inhibits idle while any inhibitor exists, even on an unmapped surface.
+    This leaves swayidle and the desktop's own blanking settings untouched.
+    """
+    def __init__(self):
+        self.sock = None
+
+    def start(self):
+        display = os.environ.get('WAYLAND_DISPLAY')
+        if not display or self.sock:
+            return
+        sock = socket.socket(socket.AF_UNIX)
+        sock.settimeout(1)
+        try:
+            sock.connect(str(Path(os.environ.get('XDG_RUNTIME_DIR', '/run/user/' + str(os.getuid()))) / display))
+            def send(object_id, opcode, payload):
+                sock.sendall(struct.pack('=II', object_id, ((8 + len(payload)) << 16) | opcode) + payload)
+
+            with sock.makefile('rb') as stream:
+                send(1, 1, struct.pack('=I', 2))  # wl_display.get_registry
+                send(1, 0, struct.pack('=I', 3))  # wl_display.sync
+                globals_ = {}
+                while True:
+                    obj, header = struct.unpack('=II', stream.read(8))
+                    data = stream.read((header >> 16) - 8)
+                    if obj == 3:
+                        break
+                    if obj == 2 and header & 65535 == 0:
+                        name, size = struct.unpack_from('=II', data)
+                        globals_[data[8:8 + size - 1]] = name
+                for interface, obj in ((b'wl_compositor', 4), (b'zwp_idle_inhibit_manager_v1', 5)):
+                    ident = globals_[interface]
+                    padded = (interface + b'\0').ljust((len(interface) + 4) & ~3, b'\0')
+                    send(2, 0, struct.pack('=II', ident, len(interface) + 1) + padded + struct.pack('=II', 1, obj))
+                send(4, 0, struct.pack('=I', 6))     # wl_compositor.create_surface
+                send(5, 1, struct.pack('=II', 7, 6))  # create_inhibitor(new_id, wl_surface)
+            self.sock = sock
+        except (KeyError, OSError, struct.error):
+            sock.close()
+            LOG.warning('Wayland idle inhibition is unavailable')
+
+    def close(self):
+        if self.sock:
+            self.sock.close()
+            self.sock = None
+
+
+class Input:
+    EVENT = struct.Struct('@llHHi')  # native Linux input_event (64-bit Pi OS)
+
+    def __init__(self, directory):
+        self.directory = directory
+        self.fds = {}
+        self.next_scan = 0
+
+    def activity(self, now):
+        if now >= self.next_scan:
+            self.next_scan = now + 2
+            devices = set(self.directory.glob('event*'))
+            for path in devices - self.fds.keys():
+                try:
+                    self.fds[path] = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+                except OSError:
+                    pass
+            for path in self.fds.keys() - devices:
+                self.drop(path)
+        active = False
+        for path, fd in list(self.fds.items()):
+            try:
+                # Read at most one bounded batch per device per cycle.
+                data = os.read(fd, self.EVENT.size * 128)
+                if not data:
+                    self.drop(path)
+                for _, _, kind, _, _ in self.EVENT.iter_unpack(data[:len(data) // self.EVENT.size * self.EVENT.size]):
+                    if kind in (1, 2, 3):  # EV_KEY, EV_REL, EV_ABS
+                        active = True
+            except BlockingIOError:
+                pass
+            except OSError:
+                self.drop(path)
+        return active
+
+    def drop(self, path):
+        os.close(self.fds.pop(path))
+
+    def close(self):
+        for path in list(self.fds):
+            self.drop(path)
+
+
+class Browser:
+    def __init__(self, exe, profile, cache):
+        self.exe, self.profile, self.cache = exe, profile, cache
+        self.process, self.port, self.path = None, None, None
+        self.exited = None
+        self.answered = time.monotonic()  # last time DevTools replied
+
+    def start(self, target):
+        prepare_profile(self.profile, target.zoom)
+        self.cache.mkdir(mode=0o700, parents=True, exist_ok=True)
+        cmd = [self.exe, '--kiosk', '--noerrdialogs', '--disable-infobars', '--no-first-run',
+               '--no-default-browser-check', '--disable-session-crashed-bubble',
+               '--disable-features=Translate', '--disable-background-mode',
+               '--disable-component-update', '--disable-background-networking',
+               '--disable-notifications', '--password-store=basic', '--ozone-platform=wayland',
+               '--enable-wayland-ime', '--wayland-text-input-version=3',
+               '--overscroll-history-navigation=0', '--disable-pinch',
+               '--class=rackhud-kiosk', '--remote-debugging-address=127.0.0.1',
+               '--remote-debugging-port=0', f'--user-data-dir={self.profile}',
+               f'--disk-cache-dir={self.cache}', '--disk-cache-size=67108864']
+        if target.pins:
+            cmd.append('--ignore-certificate-errors-spki-list=' + ','.join(target.pins))
+        self.process = subprocess.Popen([*cmd, (HERE / 'holding.html').as_uri()],
+                                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                        stderr=subprocess.DEVNULL, start_new_session=True)
+        self.started = time.monotonic()
+        self.port = self.path = self.exited = None
+        self.answered = time.monotonic()  # last time DevTools replied
+
+    def page(self):
+        if self.port is None:
+            port, path = (self.profile / 'DevToolsActivePort').read_text().splitlines()[:2]
+            if not path.startswith('/devtools/browser/'):
+                raise ValueError('invalid DevTools port file')
+            self.port, self.path = int(port), path
+        pages = json_http(self.port, '/json/list', 1)
+        # A page's DevTools endpoint is always local and determined by its ID.
+        return next((p for p in reversed(pages) if p.get('type') == 'page'), None)
+
+    def command(self, page, method, **params):
+        return cdp(self.port, '/devtools/page/' + page['id'], method, params)
+
+    def close(self):
+        proc = self.process
+        if not proc:
+            return
+        self.process = None
+        if proc.poll() is None and self.port:
+            try:
+                cdp(self.port, self.path, 'Browser.close')
+            except CONTROL_ERRORS:
+                pass
+        try:
+            proc.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            # Browser process group belongs exclusively to this launcher.
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                proc.wait()
+
+
+CONTROL_ERRORS = (OSError, ValueError, KeyError, TypeError, AttributeError, http.client.HTTPException)
+
+
+def api_feed(port, updates, stop):
+    """Network waits never block browser supervision or input handling."""
+    seq, initial = 0, True
+    while not stop.is_set():
+        try:
+            if initial and json_http(port, '/healthz', 1).get('ok') is not True:
+                raise ValueError('not ready')
+            timeout = 0 if initial else 25
+            req = '/api/kiosk/next?' + urlencode({'after': seq, 'timeout': timeout})
+            raw = json_http(port, req, 1 if initial else 28)
+            current = int(raw['seq'])
+            target = Target.parse(raw['target'], f'http://127.0.0.1:{port}/')
+            # The first response is a snapshot, not a replay of old exit/menu orders.
+            if initial or current < seq:
+                events = ()
+            else:
+                events = tuple(e['action'] for e in sorted(raw['events'], key=lambda e: e['seq'])
+                               if seq < e['seq'] <= current)
+            if initial or events or current != seq or target != last_target:
+                while not stop.is_set():
+                    try:
+                        updates.put((target, events), timeout=0.25)
+                        break
+                    except queue.Full:
+                        continue
+            initial, seq, last_target = False, current, target
+        except CONTROL_ERRORS:
+            stop.wait(0.5)
+        # Be polite if the server doesn't implement blocking or no-news waits yet.
+        stop.wait(0.05)
+
+
+def native_touch(config, marker):
+    """Let fingers reach the browser as touches. True once Pi OS's setting has been changed.
+
+    At the first login Pi OS's autotouch script makes labwc turn touches on an HDMI screen into mouse
+    clicks. Swiping then selects text, and the setup keyboard, which opens for a finger only, never does.
+    Done once per user, so a later choice in the Screens settings stands.
+    """
+    try:
+        text = config.read_text(encoding='utf-8')
+    except (OSError, UnicodeError):
+        return False
+    new = re.sub(r'<touch\b[^>]*\bmapToOutput="HDMI[^>]*>',
+                 lambda m: m[0].replace('mouseEmulation="yes"', 'mouseEmulation="no"'), text)
+    if new == text:
+        return False
+    tmp = config.with_name('.rc.xml.rackhud')
+    tmp.write_text(new, encoding='utf-8')
+    os.replace(tmp, config)
+    marker.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    marker.touch()
+    subprocess.run(['labwc', '--reconfigure'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL, timeout=10)
+    return True
+
+
+def watch_touch(marker, stop):
+    config = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'labwc/rc.xml'
+    end = time.monotonic() + 180  # autotouch runs beside us, and late on a slow first boot
+    try:
+        while not marker.exists() and not stop.is_set() and time.monotonic() < end:
+            if native_touch(config, marker):
+                LOG.info('The touchscreen now sends touches instead of mouse clicks')
+            stop.wait(1)
+    except (OSError, subprocess.SubprocessError):
+        LOG.warning('Could not switch the touchscreen from mouse emulation')
+
+
+def desktop_icon():
+    try:
+        out = subprocess.run(['xdg-user-dir', 'DESKTOP'], stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, check=True, text=True, timeout=2)
+        folder = Path(out.stdout.strip())
+        if not folder.is_absolute() or folder == Path.home() or not folder.is_dir():
+            return
+        entry = folder / 'rackhud.desktop'
+        data = (HERE / 'rackhud-desktop-link.desktop').read_bytes()
+        with os.fdopen(os.open(entry, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644), 'wb') as f:
+            f.write(data)
+    except FileExistsError:
+        return  # Respect an existing shortcut or a user-edited copy.
+    except (OSError, subprocess.SubprocessError):
+        LOG.warning('Could not create the optional desktop shortcut')
+
+
+def fallback():
+    LOG.warning('Starting the Raspberry Pi first-run wizard')
+    exe = os.environ.get('RACKHUD_PIWIZ', '/usr/bin/piwiz')
+    try:
+        # piwiz normally runs directly as the wizard user and invokes its own helpers.
+        os.execv(exe, [exe])
+    except OSError:
+        LOG.error('The Raspberry Pi first-run wizard could not start')
+
+
+def supervise(args, wizard, profile, cache, stop):
+    port = int(os.environ.get('RACKHUD_LOCAL_PORT', '7800'))
+    home = f'http://127.0.0.1:{port}/'
+    menu = home + '#menu'
+    waiting = Target('setup', home)
+    updates = queue.Queue(maxsize=32)
+    thread = threading.Thread(target=api_feed, args=(port, updates, stop), daemon=True)
+    thread.start()
+    threading.Thread(target=watch_touch, args=(profile.parent / 'touch-set', stop), daemon=True).start()
+    browser = Browser(os.environ.get('RACKHUD_CHROMIUM', '/usr/bin/chromium'), profile, cache)
+    wake = IdleInhibitor()
+    inputs = Input(Path(os.environ.get('RACKHUD_INPUT_DIR', '/dev/input')))
+    target = active = None
+    desired = pending = None
+    ready = reload_page = idle_sent = False
+    failures, retry, next_page = 0, 0, 0
+    seen_page = 0
+    last_input = time.monotonic()
+    health_deadline = last_input + args.health_timeout
+    try:
+        while not stop.is_set():
+            now = time.monotonic()
+            if target is None and now >= health_deadline:
+                LOG.warning('RackHUD service did not answer in time')
+                return wizard
+            try:
+                current, events = updates.get_nowait()
+            except queue.Empty:
+                pass
+            else:
+                if current.mode == 'desktop' and ((target is None and args.autostart and not wizard)
+                                                   or (target and target.mode != 'desktop')):
+                    return False
+                if target is None or (target.mode, target.url) != (current.mode, current.url):
+                    desired = pending = current.url
+                    last_input, idle_sent = now, False
+                target = current
+                for event in events:
+                    if event == 'exit':
+                        return False
+                    if event in ('home', 'menu'):
+                        desired = pending = menu if event == 'menu' else target.url
+                        last_input, idle_sent = now, False
+                        reload_page = False
+                    if event == 'reload':
+                        reload_page = True
+
+            if not browser.process and not (target or wizard or not args.autostart):
+                # Do not flash a holding window for a normal desktop-mode autologin.
+                stop.wait(0.15)
+                continue
+            if target and target.mode == 'url' and inputs.activity(now):
+                last_input, idle_sent = now, False
+
+            if browser.process and target and (active.zoom, active.pins) != (target.zoom, target.pins):
+                if ready and pending is None:
+                    # Zoom/pin changes preserve explicitly selected menu, not stale tabs.
+                    pending = desired
+                browser.close()
+                retry = now
+            if browser.process is None and now >= retry:
+                active = target or waiting
+                try:
+                    browser.start(active)
+                    wake.start()
+                    ready = False
+                    next_page = 0
+                except ProfileBusy:
+                    LOG.warning('RackHUD Chromium profile is already open')
+                    return False
+                except OSError:
+                    failures += 1
+                    LOG.warning('Could not start the kiosk browser')
+                    retry = now + min(30, 2 ** min(failures - 1, 5))
+                    if wizard and failures >= 3:
+                        return True
+
+            failed, reason = False, 'it did not open in time'
+            if browser.process:
+                code = browser.process.poll()
+                if code is not None:
+                    reason = f'it exited with code {code}'
+                    if code == 0 and ready:
+                        LOG.info('Kiosk window closed')
+                        return False
+                    failed = True
+                elif not ready and now >= browser.started + args.browser_timeout:
+                    failed = True
+                elif now >= next_page:
+                    next_page = now + (0.5 if ready else 0.2)
+                    try:
+                        page = browser.page()
+                        if not page:
+                            if ready and now - seen_page > 2:
+                                LOG.info('Kiosk window closed')
+                                return False
+                        else:
+                            seen_page = now
+                            if not ready:
+                                ready = True
+                                if target and pending is None:
+                                    pending = desired or target.url
+                            if pending is not None:
+                                browser.command(page, 'Page.navigate', url=pending)
+                                pending = None
+                            if reload_page:
+                                browser.command(page, 'Page.reload', ignoreCache=True)
+                                reload_page = False
+                            # A crashed renderer reports this immediately when Inspector is enabled.
+                            if now >= getattr(browser, 'next_probe', 0):
+                                browser.next_probe = now + 3
+                                browser.command(page, 'Inspector.enable')
+                            if (target and target.mode == 'url' and target.idle and not idle_sent
+                                    and now - last_input >= target.idle and pending is None
+                                    and away(page['url'], target.url)):
+                                browser.command(page, 'Page.navigate', url=target.url)
+                                desired, idle_sent = target.url, True
+                            if now - browser.started >= 30:
+                                failures = 0
+                        browser.answered = time.monotonic()
+                    except RendererCrash:
+                        reason = 'the page crashed'
+                        failed = True
+                    except CONTROL_ERRORS as exc:
+                        # By time, not by count: a slow card can miss many quick checks while Chromium starts.
+                        if ready and time.monotonic() - browser.answered >= args.browser_timeout:
+                            reason = f'it stopped answering ({type(exc).__name__})'
+                            failed = True
+            if failed:
+                LOG.warning('Kiosk browser stopped unexpectedly; restarting: %s', reason)
+                browser.close()
+                failures += 1
+                if wizard and failures >= 3:
+                    return True
+                pending = desired
+                last_input, idle_sent = now, False
+                retry = time.monotonic() + min(30, 2 ** min(failures - 1, 5))
+            stop.wait(0.1)
+        return False
+    finally:
+        stop.set()
+        wake.close()
+        inputs.close()
+        browser.close()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--autostart', action='store_true')
+    args = parser.parse_args()
+    args.health_timeout = 60
+    args.browser_timeout = 150  # a slow card on its first boot; crashes are noticed at once either way
+    logging.basicConfig(level=logging.INFO, format='rackhud-kiosk: %(message)s')
+    stop = threading.Event()
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(sig, lambda *_: stop.set())
+    wizard = pwd.getpwuid(os.getuid()).pw_name == WIZARD
+    if os.environ.get('RACKHUD_DEV') == '1':
+        wizard = wizard or os.environ.get('RACKHUD_TEST_WIZARD') == '1'
+        args.health_timeout = float(os.environ.get('RACKHUD_HEALTH_TIMEOUT', '60'))
+        args.browser_timeout = float(os.environ.get('RACKHUD_BROWSER_TIMEOUT', '150'))
+    if not os.environ.get('WAYLAND_DISPLAY'):
+        LOG.error('RackHUD needs a Wayland desktop session')
+        return 1
+    os.umask(0o077)
+    data = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share') / 'rackhud'
+    profile = (data / 'chromium').resolve()
+    try:
+        data.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with (data / 'kiosk.lock').open('a') as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return 0  # Another icon/autostart invocation already owns the profile.
+            if args.autostart and not wizard:
+                desktop_icon()
+            runtime = Path(os.environ.get('XDG_RUNTIME_DIR') or '/run/user/' + str(os.getuid()))
+            # NamedTemporaryFile and TemporaryDirectory use a private mode even on /tmp.
+            with tempfile.TemporaryDirectory(prefix='rackhud-', dir=runtime if runtime.is_dir() else '/tmp') as tmp:
+                needs_fallback = supervise(args, wizard, profile, Path(tmp) / 'cache', stop)
+            if needs_fallback and args.autostart:
+                fallback()
+                return 1
+    except OSError:
+        LOG.error('Could not initialize the kiosk profile or runtime directory')
+        if wizard and args.autostart:
+            fallback()
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

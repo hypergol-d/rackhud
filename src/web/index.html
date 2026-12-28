@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en-US">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#16161a">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>RackHUD · HyprMini</title>
+  <link rel="icon" href="/icons.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <div id="app" class="app">
+    <header id="top" class="top"><div class="brand"><span>hypr<b>MINI</b></span><strong>RackHUD</strong></div><div id="top-actions" class="top-actions"></div></header>
+    <main id="main" class="main"><div class="standby"><p class="eyebrow">RackHUD</p><h1>Connecting to the Pi</h1><p>Waiting for the setup service.</p></div></main>
+    <section id="keyboard" class="keyboard" aria-label="On-screen keyboard" hidden></section>
+    <footer id="bottom" class="bottom" hidden></footer>
+  </div>
+  <span id="announce" class="sr" role="status"></span>
+  <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+</body>
+</html>

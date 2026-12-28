@@ -1,0 +1,2 @@
+# Listens on the network for agents, so it gets a user of its own.
+u! rackhud-pulse - "RackHUD monitoring engine" /var/lib/rackhud-pulse

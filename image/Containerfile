@@ -1,0 +1,10 @@
+# sid, not trixie: fuse2fs 1.47.2 ignores O_TRUNC, so overwriting a file with a shorter one keeps the old tail.
+FROM docker.io/library/debian:sid-slim AS tools
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    e2fsprogs fuse2fs fuse3 mtools dosfstools python3 fdisk ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+FROM tools AS vm
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    qemu-system-arm qemu-utils qemu-efi-aarch64 python3-pil \
+    && rm -rf /var/lib/apt/lists/*

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RackHUD bench</title>
+<link rel="stylesheet" href="/factory.css">
+<script src="/factory.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>Bench check <span id="serial"></span></h1>
+  <div class="seg" role="group" aria-label="How this unit is powered">
+    <button data-power="poe">PoE unit</button>
+    <button data-power="usbc">USB-C unit</button>
+  </div>
+</header>
+<main>
+  <ol id="checks"></ol>
+  <section id="soak">
+    <h2>One-hour soak</h2>
+    <p id="soak-state">Not started</p>
+    <progress id="soak-bar" max="100" value="0"></progress>
+    <dl>
+      <div><dt>Now</dt><dd id="soak-now">-</dd></div>
+      <div><dt>Hottest</dt><dd id="soak-temp">-</dd></div>
+      <div><dt>Lowest supply</dt><dd id="soak-volts">-</dd></div>
+    </dl>
+    <button id="soak-go">Start the soak</button>
+    <div class="foot">
+      <button id="report">Save report to the card</button>
+      <button id="restart">Restart</button>
+      <button id="customer" class="primary">Open the customer setup</button>
+    </div>
+  </section>
+</main>
+<p id="msg" role="status"></p>
+<div id="test" hidden></div>
+</body>
+</html>

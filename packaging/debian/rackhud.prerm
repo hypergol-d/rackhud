@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+if [ "$1" = remove ]; then
+  /usr/lib/rackhud/session/piwiz-shadow remove || true
+  if [ -d /run/systemd/system ]; then
+    deb-systemd-invoke stop rackhud-priv.socket rackhud.service >/dev/null || true
+  fi
+fi

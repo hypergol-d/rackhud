@@ -1,0 +1,219 @@
+# SPDX-License-Identifier: MIT
+# Edit these names and entity IDs. Use the actual IDs from Home Assistant.
+# Use short display names. Lights, switches, and media players are controllable.
+substitutions:
+  first_name: Desk lamp
+  first_entity: light.desk_lamp
+  second_name: Rack fan
+  second_entity: switch.rack_fan
+  third_name: Speaker
+  third_entity: media_player.speaker
+
+esphome:
+  name: rackhud-knob
+  friendly_name: RackHUD knob
+  min_version: 2026.12.2
+
+esp32:
+  variant: esp32s3
+  flash_size: 8MB
+  flash_mode: dio
+  framework:
+    type: esp-idf
+# No psram: block. Both RackHUD module variants use internal RAM only.
+
+logger:
+  hardware_uart: UART0
+  baud_rate: 115200
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+api:
+  id: ha_api
+  encryption:
+    key: !secret api_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+spi:
+  clk_pin: GPIO9
+  mosi_pin: GPIO10
+
+font:
+  - file: "gfonts://JetBrains Mono"
+    id: panel_font
+    size: 17
+
+text_sensor:
+  - platform: homeassistant
+    id: first_state
+    entity_id: ${first_entity}
+    internal: true
+  - platform: homeassistant
+    id: second_state
+    entity_id: ${second_entity}
+    internal: true
+  - platform: homeassistant
+    id: third_state
+    entity_id: ${third_entity}
+    internal: true
+
+output:
+  - platform: gpio
+    pin: GPIO21
+    id: onboard_led
+
+light:
+  - platform: binary
+    name: Panel LED
+    output: onboard_led
+    restore_mode: ALWAYS_OFF
+
+globals:
+  - id: selected
+    type: int
+    initial_value: '0'
+  - id: adjusting
+    type: bool
+    initial_value: 'false'
+  - id: entity_ids
+    type: std::array<std::string, 3>
+    initial_value: 'std::array<std::string, 3>{"${first_entity}", "${second_entity}", "${third_entity}"}'
+
+event:
+  - platform: template
+    id: knob_event
+    name: Knob action
+    event_types: [turn_left, turn_right, press, hold]
+
+sensor:
+  - platform: rotary_encoder
+    name: Knob position
+    pin_a:
+      number: GPIO38
+      mode: INPUT_PULLUP
+    pin_b:
+      number: GPIO39
+      mode: INPUT_PULLUP
+    resolution: 2  # The EC11 clicks twice per quadrature cycle.
+    restore_mode: ALWAYS_ZERO
+    on_clockwise:
+      - event.trigger: {id: knob_event, event_type: turn_right}
+      - script.execute: {id: turn_knob, direction: 1}
+    on_anticlockwise:
+      - event.trigger: {id: knob_event, event_type: turn_left}
+      - script.execute: {id: turn_knob, direction: -1}
+
+binary_sensor:
+  - platform: gpio
+    id: knob_press
+    internal: true
+    pin:
+      number: GPIO40
+      mode: INPUT_PULLUP
+      inverted: true
+    filters:
+      - delayed_on_off: 20ms
+    on_multi_click:
+      # Short press toggles the selected entity; a hold never also toggles it.
+      - timing:
+          - ON for at most 799ms
+          - OFF for at least 20ms
+        then:
+          - event.trigger: {id: knob_event, event_type: press}
+          - if:
+              condition:
+                lambda: |-
+                  const auto &entity = id(entity_ids)[id(selected)];
+                  return entity.starts_with("light.") || entity.starts_with("switch.")
+                      || entity.starts_with("media_player.");
+              then:
+                - homeassistant.action:
+                    action: !lambda |-
+                      return id(entity_ids)[id(selected)].starts_with("media_player.")
+                          ? "media_player.media_play_pause" : "homeassistant.toggle";
+                    data:
+                      entity_id: !lambda return id(entity_ids)[id(selected)];
+      - timing:
+          - ON for at least 800ms
+        then:
+          - event.trigger: {id: knob_event, event_type: hold}
+          - lambda: id(adjusting) = !id(adjusting);
+  - platform: gpio
+    name: K0 key
+    pin:
+      number: GPIO41
+      mode: INPUT_PULLUP
+      inverted: true
+    filters:
+      - delayed_on_off: 20ms
+
+script:
+  - id: turn_knob
+    parameters:
+      direction: int
+    then:
+      - if:
+          condition:
+            lambda: return !id(adjusting);
+          then:
+            - lambda: id(selected) = (id(selected) + direction + 3) % 3;
+          else:
+            - if:
+                condition:
+                  lambda: return id(entity_ids)[id(selected)].starts_with("light.");
+                then:
+                  - homeassistant.action:
+                      action: light.turn_on
+                      data:
+                        entity_id: !lambda return id(entity_ids)[id(selected)];
+                        brightness_step_pct: !lambda |-
+                          return direction > 0 ? "10" : "-10";
+            - if:
+                condition:
+                  lambda: return id(entity_ids)[id(selected)].starts_with("media_player.");
+                then:
+                  - homeassistant.action:
+                      action: !lambda |-
+                        return direction > 0 ? "media_player.volume_up" : "media_player.volume_down";
+                      data:
+                        entity_id: !lambda return id(entity_ids)[id(selected)];
+
+display:
+  - platform: mipi_spi
+    model: ST7789V
+    cs_pin: GPIO13
+    dc_pin: GPIO12
+    reset_pin: GPIO11
+    dimensions: {width: 320, height: 240}
+    # Matches Adafruit rotation 3: MADCTL 0x60, RGB, inversion off.
+    transform: {swap_xy: true, mirror_x: true, mirror_y: false}
+    color_order: RGB
+    invert_colors: false
+    color_depth: 8bit  # Keep the display buffer small enough for internal RAM.
+    update_interval: 250ms
+    lambda: |-
+      const Color ink(22, 22, 26), paper(243, 241, 236), accent(224, 97, 42);
+      const char *names[] = {"${first_name}", "${second_name}", "${third_name}"};
+      const text_sensor::TextSensor *states[] = {id(first_state), id(second_state), id(third_state)};
+      const bool online = id(ha_api).is_connected(true);
+      it.fill(ink);
+      it.print(16, 12, id(panel_font), paper, "Home Assistant");
+      for (int i = 0; i < 3; ++i) {
+        const int y = 54 + i * 40;
+        const auto color = i == id(selected) ? accent : paper;
+        const char *state = online && states[i]->has_state() ? states[i]->state.c_str() : "--";
+        it.printf(16, y, id(panel_font), color, "%c %.17s", i == id(selected) ? '>' : ' ', names[i]);
+        it.printf(305, y, id(panel_font), color, TextAlign::TOP_RIGHT, "%.11s", state);
+      }
+      const auto &entity = id(entity_ids)[id(selected)];
+      const char *adjust_hint = entity.starts_with("light.") ? "Turn: brightness"
+          : entity.starts_with("media_player.") ? "Turn: volume" : "No adjustment";
+      const char *hint = !online ? "Waiting for Home Assistant"
+          : id(adjusting) ? adjust_hint : "Turn: select   Press: toggle";
+      it.print(16, 184, id(panel_font), paper, hint);
+      it.print(16, 210, id(panel_font), paper, id(adjusting) ? "Hold: select mode" : "Hold: adjust mode");

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>RackHUD PoE warning labels</title>
+	<style>
+		@page { size: letter portrait; margin: 0; }
+		@page single { size: 40mm 12mm; margin: 0; }
+		* { box-sizing: border-box; }
+		body { margin: 0; color: #000; background: #fff; font: 10pt Arial, sans-serif; }
+		main { width: 8.5in; height: 11in; padding: 10mm; }
+		h1 { font-size: 13pt; margin: 0 0 1.4mm; }
+		p { margin: 0 0 4mm; }
+		#labels { display: grid; grid-template-columns: repeat(4, 40mm); justify-content: space-between; row-gap: 1.3mm; }
+		img { display: block; width: 40mm; height: 12mm; }
+		body.single main { page: single; width: 40mm; height: 12mm; padding: 0; }
+		body.single :is(h1, p) { display: none; }
+		body.single #labels { grid-template-columns: 40mm; }
+	</style>
+</head>
+<body>
+	<main>
+		<h1>RackHUD / PoE warning labels</h1>
+		<p>Print at actual size (100%) on full-sheet US Letter label stock or plain paper. Cut along the borders.</p>
+		<div id="labels"></div>
+	</main>
+	<script>
+		const single = new URLSearchParams(location.search).has('single');
+		document.body.classList.toggle('single', single);
+		const labels = document.getElementById('labels');
+		for (let i = 0; i < (single ? 1 : 72); i++) {
+			const img = new Image();
+			img.src = 'poe-warning.svg';
+			img.alt = 'PoE unit: do not plug USB-C power in here';
+			labels.append(img);
+		}
+	</script>
+</body>
+</html>

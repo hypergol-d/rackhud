@@ -1,0 +1,33 @@
+# Copyright (c) 2026 HyprMini
+[Unit]
+Description=RackHUD privileged operation
+
+[Service]
+Type=exec
+# Runs as root by default. Never write User=root: with the filters below, systemd then drops CAP_SETUID,
+# and the helper can no longer act as the desktop user.
+Environment=PYTHONPATH=/usr/lib/rackhud PYTHONDONTWRITEBYTECODE=1 LC_ALL=C.UTF-8
+ExecStart=/usr/bin/python3 -m rackhud.priv
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=480s
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+# Raspberry Pi tools edit /etc, /var/lib/userconf-pi and the desktop user's home.
+# Not "full": that makes /etc read-only, and ReadWritePaths=/etc cannot undo it for the same path.
+ProtectSystem=yes
+ProtectHome=no
+# Factory EEPROM staging must write to the boot partition on Pi OS.
+ReadWritePaths=-/boot/firmware
+# Keep Raspberry Pi device access available to the EEPROM tool.
+PrivateDevices=no
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native

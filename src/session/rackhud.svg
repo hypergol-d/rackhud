@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="RackHUD">
+  <rect x="1" y="8" width="30" height="16" rx="3" fill="#16161a" stroke="#f3f1ec" stroke-width="2"/>
+  <path d="M4 12v8m24-8v8" stroke="#e0612a" stroke-width="2" stroke-linecap="round"/>
+  <rect x="7" y="11" width="12" height="10" rx="1.5" fill="#f3f1ec"/>
+  <path d="M9 18l2-3 2 2 3-3" fill="none" stroke="#16161a" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="23.5" cy="16" r="2.7" fill="#e0612a"/>
+  <path d="M23.5 14.5v1.5" stroke="#16161a" stroke-linecap="round"/>
+</svg>

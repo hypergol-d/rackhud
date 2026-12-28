@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>RackHUD quick-start card</title>
+	<style>
+		@font-face { font-family: Archivo; src: url(../src/web/fonts/archivo-latin-wdth-normal.woff2); font-weight: 100 900; font-stretch: 62% 125%; }
+		@font-face { font-family: "JetBrains Mono"; src: url(../src/web/fonts/jetbrains-mono-latin-400-normal.woff2); font-weight: 400; }
+		@font-face { font-family: "JetBrains Mono"; src: url(../src/web/fonts/jetbrains-mono-latin-600-normal.woff2); font-weight: 600; }
+		@page { size: 4in 6in; margin: 0; }
+		* { box-sizing: border-box; }
+		body { margin: 0; color: #000; background: #fff; font: 11pt/1.34 Archivo, Arial, sans-serif; }
+		.side { width: 4in; height: 6in; padding: .28in; display: flex; flex-direction: column; }
+		.side + .side { break-before: page; }
+		.top { border-bottom: 1.25pt solid; padding-bottom: .08in; display: flex; justify-content: space-between; align-items: baseline; font: 9pt "JetBrains Mono", monospace; }
+		.top .mark { font-size: 12pt; }
+		.top b { font-weight: 600; }
+		h1, h2 { font-size: 25pt; font-weight: 800; font-stretch: 112%; line-height: 1; letter-spacing: -.02em; margin: .22in 0 .16in; }
+		h2 { font-size: 20pt; }
+		p { margin: 0; }
+		ol { margin: 0 0 .16in; padding-left: .24in; }
+		li + li { margin-top: .11in; }
+		li::marker { font-weight: bold; }
+		.warning { margin-bottom: .17in; border: 1.25pt solid; padding: .09in .11in; font-weight: bold; }
+		.scan { margin-top: auto; border-top: 1pt solid; padding-top: .10in; display: grid; grid-template-columns: 1fr 1.08in; align-items: center; gap: .08in; }
+		.scan img { width: 1.08in; height: 1.08in; }
+		.scan a { display: inline-block; margin-top: .05in; color: #000; font: 9pt "JetBrains Mono", monospace; }
+		dl { margin: .06in 0 .23in; }
+		dl div { display: grid; grid-template-columns: 1.08in 1fr; gap: .08in; border-top: .5pt solid; padding: .085in 0; }
+		dt { font-weight: bold; }
+		dd { margin: 0; }
+		footer { margin-top: auto; border-top: 1pt solid; padding-top: .12in; }
+		footer p + p { margin-top: .07in; }
+		footer a { color: inherit; }
+		.legal { font-size: 9pt; }
+	</style>
+</head>
+<body>
+	<section class="side" aria-labelledby="setup">
+		<div class="top"><span class="mark">hypr<b>MINI</b></span><span>01 / Setup</span></div>
+		<h1 id="setup">Set up your RackHUD</h1>
+		<p class="warning">PoE units: never plug USB-C power into the Pi. It can damage the Pi.</p>
+		<ol>
+			<li><strong>Attach the display.</strong> Use the hex key to attach it to the hinge. Set its angle and tighten.</li>
+			<li><strong>Connect your unit.</strong> For PoE, connect PoE+ Ethernet to Cat6A. For USB-C power, scan below for your Pi’s supply and small-screen wiring.</li>
+			<li><strong>Follow the wizard.</strong> With the included card, the wizard opens on the 7-inch screen.</li>
+		</ol>
+		<div class="scan"><p><strong>Wiring &amp; full guide</strong><br><a href="https://hyprmini.com/start">https://hyprmini.com/start</a></p><img src="start-qr.svg" alt="QR code for https://hyprmini.com/start"></div>
+	</section>
+	<section class="side" aria-labelledby="controls">
+		<div class="top"><span class="mark">hypr<b>MINI</b></span><span>02 / Controls</span></div>
+		<h2 id="controls">Knob &amp; small screen</h2>
+		<dl>
+			<div><dt>Turn knob</dt><dd>Change page.</dd></div>
+			<div><dt>Press knob</dt><dd>Open a list.</dd></div>
+			<div><dt>Hold knob</dt><dd>Open the RackHUD menu when linked to the Pi.</dd></div>
+			<div><dt>Press K0</dt><dd>Go back.</dd></div>
+			<div><dt>Hold K0</dt><dd>Show the setup QR code.</dd></div>
+		</dl>
+		<p>On USB-C units, the small screen has no data link to the Pi and does not show live stats.</p>
+		<footer>
+			<p><strong>Need help?</strong><br><a href="mailto:hello@hyprmini.com">hello@hyprmini.com</a> or Etsy messages</p>
+			<p class="legal">Raspberry Pi is a trademark of Raspberry Pi Ltd.</p>
+		</footer>
+	</section>
+</body>
+</html>

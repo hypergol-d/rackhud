@@ -1,0 +1,56 @@
+[Unit]
+Description=RackHUD monitoring engine (Pulse)
+After=network.target
+
+[Service]
+Type=exec
+User=rackhud-pulse
+Group=rackhud-pulse
+UMask=0027
+# Ours (0750, group may read the credentials file) and Pulse's own, which it keeps 0700.
+StateDirectory=rackhud-pulse rackhud-pulse/data
+StateDirectoryMode=0750
+RuntimeDirectory=rackhud-pulse
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=restart
+WorkingDirectory=/opt/rackhud-pulse
+Environment=RACKHUD_PULSE_DATA_DIR=/var/lib/rackhud-pulse
+Environment=PULSE_DATA_DIR=/var/lib/rackhud-pulse/data
+Environment=PULSE_BIN_DIR=/opt/rackhud-pulse/bin
+Environment=PULSE_METRICS_DB_PATH=/run/rackhud-pulse/metrics.db
+Environment=HOME=/var/lib/rackhud-pulse/data
+Environment=BIND_ADDRESS=0.0.0.0
+Environment=FRONTEND_PORT=7655
+Environment=PULSE_TELEMETRY=false
+Environment=PULSE_DISABLE_AUTO_UPDATE=true
+Environment=GOMEMLIMIT=320MiB
+ExecStartPre=/usr/bin/python3 /opt/rackhud-pulse/rackhud-pulse-init
+ExecStart=/opt/rackhud-pulse/bin/pulse
+Restart=on-failure
+RestartSec=5s
+TimeoutStartSec=180s
+TimeoutStopSec=20s
+Nice=10
+IOSchedulingClass=idle
+MemoryHigh=448M
+MemoryMax=640M
+TasksMax=256
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

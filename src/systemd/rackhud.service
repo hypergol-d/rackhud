@@ -1,0 +1,42 @@
+# Copyright (c) 2026 HyprMini
+[Unit]
+Description=RackHUD setup and panel bridge
+Wants=rackhud-priv.socket
+After=rackhud-priv.socket
+Before=graphical.target
+
+[Service]
+Type=simple
+User=rackhud
+Group=rackhud
+# dialout: small screen. video: vcgencmd. rackhud-pulse: read the monitoring engine's credentials.
+SupplementaryGroups=dialout video rackhud-pulse
+Environment=PYTHONPATH=/usr/lib/rackhud PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 -m rackhud
+Restart=on-failure
+RestartSec=2s
+TimeoutStopSec=10s
+StateDirectory=rackhud
+StateDirectoryMode=0750
+UMask=0027
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+# Serial devices appear after hotplug; vcgencmd also needs the Pi mailbox device.
+PrivateDevices=no
+# LAN can bind port 80. The process otherwise runs without capabilities.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

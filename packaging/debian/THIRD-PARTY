@@ -1,0 +1,14 @@
+Third-party parts
+-----------------
+QR Code generator library, Copyright (c) Project Nayuki, MIT License
+  https://www.nayuki.io/page/qr-code-generator-library
+  (usr/lib/rackhud/rackhud/vendor/qrcodegen.py and in the small-screen firmware)
+Archivo and JetBrains Mono fonts, SIL Open Font License 1.1
+  (texts in usr/share/rackhud/web/fonts; bitmap versions in the small-screen firmware)
+Small-screen firmware also contains the ESP32 Arduino core (LGPL-2.1-or-later),
+  Adafruit GFX and ST7735/ST7789 libraries (BSD), Adafruit BusIO (MIT) and
+  ArduinoJson (MIT). Its source and build script are in the RackHUD repository.
+Pulse, Copyright (c) Richard Courtman and contributors, MIT License
+  https://github.com/rcourtman/Pulse  (separate package rackhud-pulse)
+
+Raspberry Pi is a trademark of Raspberry Pi Ltd.

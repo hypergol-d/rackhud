@@ -1,0 +1,16 @@
+# Copyright (c) 2026 HyprMini
+[Unit]
+Description=RackHUD privileged operation socket
+
+[Socket]
+ListenStream=/run/rackhud/priv.sock
+Accept=yes
+SocketUser=root
+SocketGroup=rackhud
+SocketMode=0660
+DirectoryMode=0755
+RemoveOnStop=yes
+MaxConnections=16
+
+[Install]
+WantedBy=sockets.target

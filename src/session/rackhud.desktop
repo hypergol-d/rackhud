@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=RackHUD
+Comment=Open the RackHUD display
+Exec=/usr/lib/rackhud/session/rackhud-kiosk
+Icon=rackhud
+Terminal=false
+StartupNotify=false
+Categories=System;Monitor;

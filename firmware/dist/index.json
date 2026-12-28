@@ -1,0 +1,11 @@
+[
+  {
+    "id": "status",
+    "name": "Live stats",
+    "about": "Shows a setup QR code or live homelab stats from the Raspberry Pi.",
+    "version": "0.1.2",
+    "file": "rackhud-status-0.1.2.bin",
+    "offset": 0,
+    "sha256": "c82c73533bceb684b1ce72f73ae6b97a4e331defb96516c6ae211c792bc117ab"
+  }
+]

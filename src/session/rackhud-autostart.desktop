@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=RackHUD
+Comment=Start the RackHUD display at login
+Exec=/usr/lib/rackhud/session/rackhud-kiosk --autostart
+Terminal=false
+StartupNotify=false
+NoDisplay=true

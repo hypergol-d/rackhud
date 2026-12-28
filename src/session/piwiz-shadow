@@ -1,0 +1,24 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 HyprMini
+# Called by the package maintainer scripts, not by the desktop session.
+set -eu
+case ${1:-} in install|remove) ;; *) exit 2 ;; esac
+wizard=rpi-first-boot-wizard
+getent passwd "$wizard" >/dev/null || exit 0
+# Only the wizard user's private XDG directory is involved. In particular, do
+# not follow anything in the wizard home while running as root.
+exec /usr/sbin/runuser -u "$wizard" -- /bin/sh -eu -c '
+    target=/usr/lib/rackhud/session/piwiz-shadow.desktop
+    dir=$HOME/.config/autostart
+    link=$dir/piwiz.desktop
+    if [ "$1" = install ]; then
+        [ -f /etc/xdg/autostart/piwiz.desktop ] || exit 0
+        mkdir -p -- "$dir"
+        if [ ! -e "$link" ] && [ ! -L "$link" ]; then
+            ln -sT -- "$target" "$link"
+        fi
+    elif [ -L "$link" ] && [ "$(readlink -- "$link")" = "$target" ]; then
+        rm -- "$link"
+    fi
+' rackhud-piwiz-shadow "$1"

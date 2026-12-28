@@ -1,0 +1,13 @@
+Package: rackhud-pulse
+Version: @VERSION@
+Architecture: arm64
+Maintainer: @MAINT@
+Installed-Size: @SIZE@
+Section: net
+Priority: optional
+Homepage: https://github.com/rcourtman/Pulse
+Description: Pulse monitoring server, as used by RackHUD
+ An unmodified build of the open-source Pulse server (MIT licensed, by Richard
+ Courtman and contributors), pinned to a version tested with RackHUD and set up
+ to run next to the RackHUD app. RackHUD is not affiliated with the Pulse
+ project; report problems with this package to HyprMini.

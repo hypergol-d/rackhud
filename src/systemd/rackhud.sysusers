@@ -1,0 +1,5 @@
+# The setup app. Its group may talk to the root helper, so nothing else belongs in it.
+u! rackhud - "RackHUD app" /var/lib/rackhud
+m rackhud dialout
+m rackhud video
+m rackhud rackhud-pulse

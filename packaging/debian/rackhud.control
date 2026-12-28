@@ -1,0 +1,15 @@
+Package: rackhud
+Version: @VERSION@
+Architecture: all
+Maintainer: @MAINT@
+Installed-Size: @SIZE@
+Section: admin
+Priority: optional
+Homepage: https://hyprmini.com/start
+Depends: python3 (>= 3.11), chromium, esptool, openssl, network-manager, avahi-daemon, iproute2, systemd, rackhud-pulse
+Recommends: raspi-config, userconf-pi, rpi-eeprom
+Description: Setup wizard and homelab dashboard for the RackHUD console
+ RackHUD is a 1U Raspberry Pi console for 10-inch racks. This package turns
+ Raspberry Pi OS into its software: a guided first setup on the 7 inch
+ touchscreen, a dashboard for Proxmox, Linux and NAS systems (or any web page
+ you already use), and live data for the small screen with the knob.

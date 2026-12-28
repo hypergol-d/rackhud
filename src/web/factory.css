@@ -1,0 +1,51 @@
+/* Bench page: a tool for whoever assembles the unit, not for customers. */
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { background: #101013; color: #f3f1ec; font: 16px/1.3 Archivo, system-ui, sans-serif; overflow: hidden; display: flex; flex-direction: column; }
+button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 16px; color: inherit; background: #2a2a30; border: 1px solid #45454d; border-radius: 3px; }
+button:active { background: #3a3a42; }
+button:focus-visible { outline: 3px solid #ff8a55; outline-offset: 2px; }
+button:disabled { opacity: .45; }
+.primary { background: #e0612a; border-color: #e0612a; color: #16161a; }
+header { display: flex; align-items: center; justify-content: space-between; height: 60px; padding: 0 20px; border-bottom: 1px solid #33333a; }
+h1 { font-size: 22px; }
+h1 span { color: #a9a7a1; font: 400 15px "JetBrains Mono", monospace; margin-left: 10px; }
+.seg { display: flex; }
+.seg button { border-radius: 0; }
+.seg [aria-pressed=true] { background: #f3f1ec; color: #16161a; }
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 316px; }
+#checks { list-style: none; padding: 0; overflow-y: auto; }
+#checks li { display: grid; grid-template-columns: 78px 158px 1fr auto; gap: 12px; align-items: center; min-height: 48px; padding: 2px 16px 2px 20px; border-bottom: 1px solid #26262c; }
+#checks small { display: block; color: #b9b6ae; font-size: 13.5px; }
+#checks button { min-height: 42px; }
+.tag { font: 600 13px "JetBrains Mono", monospace; text-align: center; padding: 3px 0; border: 1px solid; }
+.ok .tag { color: #6fd6a0; }
+.bad .tag { background: #ff6b5e; border-color: #ff6b5e; color: #16161a; }
+.warn .tag { color: #ffc46b; }
+.todo .tag { color: #b9b6ae; border-style: dashed; }
+.busy .tag { color: #8ec5ff; }
+#soak { border-left: 1px solid #33333a; padding: 14px 18px; display: flex; flex-direction: column; gap: 8px; }
+h2 { font-size: 18px; }
+#soak-state { min-height: 42px; }
+.passed { color: #6fd6a0; font-weight: 700; }
+.failed { color: #ff8a80; font-weight: 700; }
+progress { width: 100%; height: 10px; accent-color: #e0612a; }
+dl div { display: flex; justify-content: space-between; padding: 2px 0; }
+dt { color: #b9b6ae; }
+dd { font: 600 16px "JetBrains Mono", monospace; }
+.foot { margin-top: auto; display: grid; gap: 8px; }
+#msg { position: fixed; left: 20px; bottom: 10px; max-width: 640px; background: #f3f1ec; color: #16161a; padding: 10px 14px; font-weight: 600; z-index: 6; }
+#msg:empty { display: none; }
+#test { position: fixed; inset: 0; background: #101013; display: grid; place-content: center; justify-items: center; gap: 18px; text-align: center; font-size: 22px; z-index: 5; }
+#test .dot { position: fixed; width: 84px; height: 84px; padding: 0; border-radius: 50%; background: #e0612a; }
+#test .dot.hit { background: #2f8f60; }
+#test .row { display: flex; gap: 14px; }
+#test .row button { min-height: 60px; font-size: 20px; }
+#test kbd { font: 600 26px "JetBrains Mono", monospace; min-height: 34px; }
+#test.fill { cursor: none; }
+#burn { width: 1024px; height: 600px; }
+#test .inputs { list-style: none; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+#test .inputs li { border: 1px solid #45454d; padding: 12px 22px; }
+#test .inputs .hit { background: #2f8f60; border-color: #2f8f60; }
+#test .small { font-size: 17px; color: #b9b6ae; }

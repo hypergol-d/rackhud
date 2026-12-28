@@ -1,0 +1,7 @@
+# RackHUD setup app and its monitoring engine. Installed by the rackhud package.
+Types: deb
+URIs: https://hyprmini.com/apt
+Suites: stable
+Components: main
+Architectures: arm64
+Signed-By: /usr/share/keyrings/rackhud-archive-keyring.gpg

@@ -1,0 +1,12 @@
+.hermes.md
+__pycache__/
+.pio/
+.esphome/
+secrets.yaml
+shots/
+*.log
+/reports/
+/packaging/out/
+/packaging/pulse/cache/
+/image/out/
+/image/cache/
