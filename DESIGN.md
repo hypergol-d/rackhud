@@ -164,7 +164,7 @@ Core owns the LAN listener and passes `base_url` (for example `http://192.168.1.
 
 `curl -fsSL http://IP/add/CODE | sh`, POSIX sh, works from a root shell (Proxmox has no sudo) or as a normal user (it re-runs itself through sudo). It prints a few plain lines saying what it will do, detects the system and:
 
-- **Proxmox VE** (`pveversion` exists): uses Pulse's own setup script and one-time token to create a read-only user and API token, and registers the node. Installs no agent.
+- **Proxmox VE** (`pveversion` exists): uses Pulse's own setup script and one-time token to create a read-only user and API token, and registers the node. Proxmox's API has no temperatures, so it then installs the Pulse agent as an unprivileged user, only for those. If that fails, or another Pulse agent is already there, the node is still added.
 - **Everything else supported by Pulse's agent** (Linux, Raspberry Pi OS, Unraid, Synology): installs the Pulse agent from the RackHUD's own Pulse server, monitoring only, remote commands off.
 - **Anything else** (macOS, TrueNAS, no systemd...): changes nothing and prints what to do instead.
 

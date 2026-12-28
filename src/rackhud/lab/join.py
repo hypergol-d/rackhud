@@ -41,6 +41,7 @@ WRAPPER = r'''
 set +xv
 set -eu
 umask 077
+note=
 name=$(hostname 2>/dev/null | LC_ALL=C tr -cd 'A-Za-z0-9._-' | cut -c1-80)
 name=${name:-unknown}
 kind=linux
@@ -75,6 +76,11 @@ if [ "$kind" = proxmox ]; then
 else
     command -v ssh-keygen >/dev/null 2>&1 || fail 'Install the OpenSSH client so the download can be verified, then try again.'
 fi
+install_agent() {
+    curl -q -fsS --noproxy '*' --connect-timeout 5 --max-time 30 "$pulse_url/install.sh" -o "$scratch/install.sh" &&
+        bash --noprofile --norc "$scratch/install.sh" --url "$pulse_url" --token-file "$scratch/agent-token" \
+            --non-interactive --command-authority monitoring-only "$@" </dev/null
+}
 scratch=$(mktemp -d /tmp/rackhud-join.XXXXXXXX) || fail 'Could not create a private temporary directory.'
 trap 'rm -rf -- "$scratch"' EXIT
 trap 'exit 1' HUP INT TERM
@@ -82,8 +88,9 @@ chmod 700 "$scratch"
 if [ "$kind" = proxmox ]; then
     [ -n "$pve_token" ] || fail 'RackHUD could not prepare Proxmox setup. Make a new join command and try again.'
     report working 'Creating a read-only Proxmox user and token.'
-    echo 'Adding Proxmox VE to RackHUD. No agent or SSH key will be installed.'
+    echo 'Adding Proxmox VE to RackHUD with a read-only user. No SSH key will be installed.'
     printf '%s\n' "$pve_token" > "$scratch/setup-token"
+    printf '%s\n' "$agent_token" > "$scratch/agent-token"
     unset pve_token agent_token
     write_pve > "$scratch/pve.sh"
     # Upstream can print credentials on failure; discard that output rather than leak it.
@@ -92,21 +99,37 @@ if [ "$kind" = proxmox ]; then
         echo 'To remove the partial setup: pveum user delete pulse-monitor@pve' >&2
         fail 'Proxmox was not added. Check that RackHUD can reach this computer on port 8006, then try again.'
     fi
-    echo 'To undo: remove this system in RackHUD, then run this here: pveum user delete pulse-monitor@pve'
+    # Proxmox's API has no temperatures, so a small agent sends them. It runs as its own user, not root.
+    # Without it the node still works, so nothing below is fatal. Never take over somebody else's agent.
+    undo='pveum user delete pulse-monitor@pve'
+    marker=/etc/pulse-agent/rackhud
+    if [ -e /etc/systemd/system/pulse-agent.service ] && [ ! -e "$marker" ]; then
+        note='Added. Temperature is not shown, because this computer already runs a Pulse agent for another server.'
+    else
+        report working 'Installing the temperature agent.'
+        echo 'Installing a small agent for temperatures. It runs as its own user, with remote commands off.'
+        if [ -s "$scratch/agent-token" ] && command -v ssh-keygen >/dev/null 2>&1 &&
+            install_agent --least-privilege --disable-proxmox --disable-docker --disable-kubernetes >"$scratch/agent.log" 2>&1; then
+            mkdir -p /etc/pulse-agent && : > "$marker"
+            undo="systemctl disable --now pulse-agent; rm -rf /etc/systemd/system/pulse-agent.service /usr/local/bin/pulse-agent /var/lib/pulse-agent /etc/pulse-agent; systemctl daemon-reload; userdel pulse-agent; $undo"
+        else
+            note='Added, but the temperature agent did not install. Run the join command again to retry.'
+        fi
+    fi
+    [ -z "$note" ] || printf '%s\n' "$note"
+    echo "To undo: remove this system in RackHUD, then run this here: $undo"
 else
     [ -n "$agent_token" ] || fail 'RackHUD monitoring is not ready yet. Try again shortly.'
     report working 'Installing the monitoring-only agent.'
     echo 'Installing the monitoring agent. Remote commands will stay off.'
     printf '%s\n' "$agent_token" > "$scratch/agent-token"
     unset pve_token agent_token
-    curl -q -fsS --noproxy '*' --connect-timeout 5 --max-time 30 "$pulse_url/install.sh" -o "$scratch/install.sh" || \
-        fail 'Could not download the installer from RackHUD. Nothing was installed.'
-    set -- --url "$pulse_url" --token-file "$scratch/agent-token" --non-interactive --command-authority monitoring-only
+    set --
     if [ -S /var/run/docker.sock ] || command -v docker >/dev/null 2>&1; then set -- "$@" --enable-docker; fi
     root_cmd=
     command -v sudo >/dev/null 2>&1 && root_cmd='sudo '
     undo="curl -fsSL $pulse_url/install.sh | ${root_cmd}bash -s -- --uninstall"
-    if ! bash --noprofile --norc "$scratch/install.sh" "$@" </dev/null; then
+    if ! install_agent "$@"; then
         printf 'To remove the partial install: %s\n' "$undo" >&2
         fail 'The monitoring agent did not install. Check the messages above, then try again.'
     fi
@@ -116,7 +139,7 @@ else
             "${root_cmd}sh -c 'systemctl disable --now pulse-agent; rm -rf /etc/systemd/system/pulse-agent.service /usr/local/bin/pulse-agent /var/lib/pulse-agent; systemctl daemon-reload'"
     fi
 fi
-report connected 'Monitoring is set up.'
+report connected "${note:-Monitoring is set up.}"
 echo 'Monitoring is set up. Readings may take a moment to appear.'
 '''
 

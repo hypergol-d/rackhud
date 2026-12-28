@@ -327,7 +327,7 @@ class Lab:
             raise
         except Exception as exc:
             raise LabError('RackHUD could not confirm the removal. Try again shortly.') from exc
-        message = ('Removed. To delete the read-only user, run on that computer: pveum user delete pulse-monitor@pve' if pve or pbs or pmg
+        message = ('Removed. Its read-only user and temperature agent are still on that computer. To clean up: hyprmini.com/start#proxmox-undo' if pve or pbs or pmg
                    else 'Removed. The agent is still installed on that computer. To stop it there: sudo systemctl disable --now pulse-agent')
         if callable(self._log):
             self._log(message)

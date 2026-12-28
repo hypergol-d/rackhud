@@ -278,8 +278,9 @@ class RealPulse(unittest.TestCase):
                         try:
                             with self.join_server(lab) as (_, command):
                                 subprocess.run(['podman', 'run', '-d', '--rm', '--network=host', '--name', label,
-                                                '--hostname', label, '-v', f'{stubs}:/stubs:ro', image,
-                                                'sleep', '300'], check=True, capture_output=True, timeout=20)
+                                                '--hostname', label, '-v', f'{stubs}:/stubs:ro', '--systemd=always',
+                                                '--cap-add=SYS_ADMIN', image, '/lib/systemd/systemd'],
+                                               check=True, capture_output=True, timeout=20)
                                 try:
                                     def run(shell, *flags):
                                         return subprocess.run(
@@ -287,10 +288,20 @@ class RealPulse(unittest.TestCase):
                                              'export PATH=/stubs:$PATH; ' + shell],
                                             capture_output=True, text=True, timeout=60)
 
+                                    eventually(lambda: run('test -d /run/systemd/system').returncode == 0)
+                                    # Somebody's own Pulse agent must be left exactly as it was.
+                                    run('echo theirs > /etc/systemd/system/pulse-agent.service')
+                                    result = run(command, '-t')
+                                    self.assertEqual(result.returncode, 0, result.stdout)
+                                    self.assertIn('already runs a Pulse agent', result.stdout)
+                                    self.assertIn('already runs a Pulse agent', lab.join_status()['attempts'][0]['detail'])
+                                    self.assertEqual(run('cat /etc/systemd/system/pulse-agent.service; test ! -e /usr/local/bin/pulse-agent').stdout, 'theirs\n')
+                                    run('rm /etc/systemd/system/pulse-agent.service /var/tmp/calls')
                                     # -t gives a real terminal and no input: any prompt would time out.
                                     result = run(command, '-t')
                                     self.assertEqual(result.returncode, 0, result.stdout)
-                                    self.assertIn('pveum user delete pulse-monitor@pve', result.stdout)
+                                    self.assertIn('Monitoring is set up.', result.stdout)
+                                    undo = result.stdout.split('run this here: ')[1].splitlines()[0].strip()
                                     calls = run('cat /var/tmp/calls').stdout.splitlines()
                                     changes = [c for c in calls if not c.startswith(('pveversion', 'pveum user list',
                                                                                     'pveum user token list'))]
@@ -300,17 +311,30 @@ class RealPulse(unittest.TestCase):
                                         f'pveum user token add pulse-monitor@pve {token} --privsep 1 --output-format json',
                                         'pveum aclmod / -user pulse-monitor@pve -role PVEAuditor',
                                         f'pveum aclmod / -token pulse-monitor@pve!{token} -role PVEAuditor'])
-                                    clean = run('test -z "$(ls -A /root/.ssh 2>/dev/null)" && test ! -e /usr/local/bin/pulse-agent && '
-                                                'test ! -e /usr/local/sbin/pulse-sensors && '
-                                                'test ! -e /etc/systemd/system/pulse-agent.service')
+                                    clean = run('test -z "$(ls -A /root/.ssh 2>/dev/null)" && '
+                                                'test ! -e /usr/local/sbin/pulse-sensors && test ! -e /etc/sudoers.d/pulse-agent')
                                     self.assertEqual(clean.returncode, 0)
+                                    self.assertEqual(run('systemctl is-active pulse-agent; systemctl show -P User pulse-agent').stdout.split(), ['active', 'pulse-agent'])
+                                    unit = run('systemctl cat pulse-agent').stdout
+                                    for flag in ('--command-authority monitoring-only', '--enable-proxmox=false', '--enable-docker=false'):
+                                        self.assertIn(flag, unit)
                                     host = eventually(lambda: next(
                                         (h for h in lab.snapshot()['hosts'] if h['name'] == label), None))
                                     self.assertEqual(host['kind'], 'proxmox')
+                                    if any(p.read_text().strip() == 'coretemp' for p in Path('/sys/class/hwmon').glob('*/name')):
+                                        rows = eventually(lambda: [h for h in lab.snapshot()['hosts'] if h['name'] == label
+                                                                   and h['temp']], 90)
+                                        self.assertTrue(20 < rows[0]['temp'] < 110, rows)
+                                    # The agent and the API describe one system, not two.
+                                    self.assertEqual([h['kind'] for h in lab.snapshot()['hosts'] if h['name'] == label], ['proxmox'])
                                     self.assertEqual(lab.join_status()['attempts'][0]['state'], 'connected')
                                     self.assertIn('/api2/json/nodes', requests)
                                     lab.remove(host['id'])
                                     eventually(lambda: all(h['name'] != label for h in lab.snapshot()['hosts']))
+                                    self.assertEqual(run(undo).returncode, 0)
+                                    gone = run('test ! -e /usr/local/bin/pulse-agent && test ! -e /etc/pulse-agent && '
+                                               'test ! -e /var/lib/pulse-agent && ! id pulse-agent && ! pgrep -x pulse-agent')
+                                    self.assertEqual(gone.returncode, 0, gone.stdout + gone.stderr)
                                 finally:
                                     subprocess.run(['podman', 'stop', '--time', '1', label],
                                                    capture_output=True, timeout=15)
