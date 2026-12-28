@@ -304,7 +304,7 @@ function settings(){
     renderRegion(work,()=>put('Save region',async()=>{await regionAction();await pollState();toast('Region settings saved.','ok');}));return;
   }
   if(subpage==='update'){
-    work.append(intro('System','Software update'),h('div',{id:'update-state',class:'stack'},muted('Checking for an update…')));put();return;
+    work.append(intro('System','Software update'),h('div',{id:'update-state',class:'stack'},status('working','Checking for updates')));put();checkUpdates();return;
   }
   if(subpage==='admin'){
     const box=h('div',{class:'stack'},muted('Loading the monitoring app address…'));
@@ -352,6 +352,12 @@ function updateLab(){
   const {at,...readings}=lab||{};
   refresh(target,[host,readings,stale],()=>host?details(lab,host,stale):dashboard(lab,{stale,local:state.local,open:id=>{host=id;paint(true);},add:()=>{if(state.local){subpage='join';location.hash='menu';paint(true);}else{lanTab='join';paint(true);}}}));
 }
+// The Pi never refreshes its package list by itself, so opening the page does.
+async function checkUpdates(){
+  const token=generation;
+  try{await api('update/check',{});}catch{/* Already checking or installing: the page shows which. */}
+  if(token===generation)await secondary();
+}
 function paint(focus=false){
   const next=viewKey();
   if(next===screen && !focus)return;
@@ -383,6 +389,7 @@ async function pollState(){
   try{
     const next=await api('state');
     const previous=state;
+    if(previous&&previous.version!==next.version){location.reload();return;}  // updated: load the new pages
     state=next;lastGood=now();stamp=lastGood;clockAt=Number.isFinite(state.time?.now)?state.time.now*1000:stamp;
     problem=false;codeError=false;
     if(awaitRestart){
@@ -434,7 +441,7 @@ async function secondary(){
     if(screen==='menu-update')jobs.push(api('update').then(data=>{
       if(token!==generation)return;
       refresh($('update-state'),data,()=>[
-        summary([['Installed',data.current],['Available',data.available||'None reported']]),data.error&&h('p',{class:'callout bad'},data.error),data.busy?status('working','Installing update'):data.available?btn('Install update',()=>confirmAction('Install the software update?','Keep the Pi powered on until the update finishes.','Install update',async()=>{await api('update',{});await secondary();},false),'primary',{'data-focus':'install-update'}):null]);
+        summary([['Installed',data.current],['Available',data.available||(data.checking||data.busy?'…':data.checked?'You have the latest version':'Not checked yet')]]),data.error&&h('p',{class:'callout bad'},data.error),data.busy?status('working','Installing update'):data.checking?status('working','Checking for updates'):data.available?btn('Install update',()=>confirmAction('Install the software update?','Keep the Pi powered on until the update finishes.','Install update',async()=>{await api('update',{});await secondary();},false),'primary',{'data-focus':'install-update'}):btn('Check again',checkUpdates,'',{'data-focus':'check-update'})]);
     }).catch(e=>{if(token===generation)refresh($('update-state'),e.message,()=>h('p',{class:'callout bad'},e.message));}));
     if(screen==='holding'&&now()-holdAt>4500){
       const url=safeUrl(state.display.url);holdAt=now();

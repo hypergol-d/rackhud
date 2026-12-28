@@ -195,7 +195,7 @@ def exercise(ch,base,lan):
         if label=='Full monitoring app':w('Reveal password')
         s(shot)
         if label=='Software update':
-            b('Install update');w('Keep the Pi powered on until the update finishes');s('23b-update-confirm');b('Install update');w('Installing update');s('23c-update-progress');w('None reported')
+            b('Install update');w('Keep the Pi powered on until the update finishes');s('23b-update-confirm');b('Install update');w('Installing update');s('23c-update-progress');w('You have the latest version')
         if label=='Full monitoring app':b('Reveal password');w('mock-only-not-a-real-password');s('24b-menu-admin-reveal');b('Hide password')
         b('Back to menu')
     b('Restart');w('Restart this Pi?');s('26-restart-confirm');b('Cancel');b('Shut down');w('Shut down this Pi?');s('27-shutdown-confirm');b('Cancel');ch.key('Escape','Escape',27);w('Lab overview')

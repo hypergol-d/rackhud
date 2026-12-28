@@ -114,7 +114,8 @@ JSON in and out. Errors: HTTP 4xx/5xx with `{"error":"Sentence the user can read
 | `POST /api/kiosk` | local | `{action:"exit"}` or `"menu"`, `"reload"`, `"home"` -> `{ok}` |
 | `GET /api/kiosk/next?after=N&timeout=25` | local | long poll, see below |
 | `POST /api/power` | local | `{action:"reboot"}` or `"poweroff"` -> `{ok}` |
-| `GET /api/update` / `POST /api/update` | local | `{current,available,busy,error}` / starts an update of our packages |
+| `GET /api/update` / `POST /api/update` | local | `{current,available,busy,checking,checked,error}` / starts an update of our packages |
+| `POST /api/update/check` | local | refreshes the package list of our source; the page calls it when it opens |
 | `GET /api/factory`, `POST /api/factory` | local | only when `factory` is true; module `factory.py` |
 
 Kiosk long poll answer: `{"seq":12,"events":[{"seq":12,"action":"menu"}],"target":{"mode":"setup","url":"http://127.0.0.1:7800/","idle_return":60,"zoom":1.0,"pins":["<base64 sha256 of SPKI>"]}}`. `target.mode` is `setup`, `monitor`, `url` or `desktop`. With no news it answers after `timeout` seconds with an empty `events`.

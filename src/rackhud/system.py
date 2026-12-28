@@ -179,20 +179,15 @@ def countries():
 
 def update_status(version, dev=False):
     if dev:
-        return dict(current=version, available=None, busy=False, error=None)
-    status = dict(current=version, available=None, busy=False, error=None)
+        return dict(current=version, available=None, busy=False, checking=False, checked=int(time.time()), error=None)
+    status = dict(current=version, available=None, busy=False, checking=False, checked=None, error=None)
     try:
         data = json.loads(UPDATE_FILE.read_text())
-        status.update(busy=data['busy'] is True, error=data.get('error'))
+        status.update(busy=data['busy'] is True, checking=data.get('checking') is True,
+                      checked=data.get('checked'), error=data.get('error'),
+                      available=data.get('available') if data.get('available') != version else None)
     except (OSError, ValueError, KeyError, TypeError):
         pass
-    policy = output('apt-cache', 'policy', 'rackhud') or ''
-    current = re.search(r'^\s*Installed:\s*(\S+)', policy, re.M)
-    candidate = re.search(r'^\s*Candidate:\s*(\S+)', policy, re.M)
-    if current and current[1] != '(none)':
-        status['current'] = current[1]
-    if candidate and candidate[1] not in ('(none)', status['current']):
-        status['available'] = candidate[1]
     return status
 
 

@@ -68,7 +68,7 @@ class Fixture:
         self.removed=set()
         self.attempts={}
         self.ready=False
-        self.update=dict(current='0.1.0',available='0.1.1',busy=False,error=None)
+        self.update=dict(current='0.1.0',available='0.1.1',busy=False,checking=False,checked=1,error=None)
 
     def tick(self):
         t=time.time()
@@ -321,6 +321,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path=='/api/power':
             if b.get('action') not in ('reboot','poweroff'):return self.error('Unknown power action.')
             f.cut_from=time.time()+.35;f.cut_until=time.time()+f.restart_seconds if b['action']=='reboot' else float('inf')
+        elif path=='/api/update/check':pass
         elif path=='/api/update':f.update_at=time.time();f.update['busy']=True
         elif path=='/api/factory' and s['factory']:pass
         else:return self.error('Not found.',404)

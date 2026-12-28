@@ -44,14 +44,25 @@ mkdebs 0.1.0; bash "$T/packaging/repo.sh" v0.1.0 | sed 's/^/  /'
 python3 "$T/serve.py" "$T/packaging/out/repo" & sleep 1
 sed "s#https://hyprmini.com/apt#http://127.0.0.1:8931/apt#" "$T/packaging/out/install" > "$T/install"
 podman rm -f repo-test >/dev/null 2>&1 || true
-podman run -d --name repo-test --network host --platform linux/arm64 -v "$T/install:/install:ro" docker.io/library/debian:trixie-slim sleep 600 >/dev/null
+podman run -d --name repo-test --network host --platform linux/arm64 -v "$T/install:/install:ro" -v "$PWD/../src/rackhud:/app/rackhud:ro" docker.io/library/debian:trixie-slim sleep 600 >/dev/null
 x() { podman exec repo-test sh -c "$1"; }
 echo "== refuses Lite"; x 'sh /install' && exit 1 || true
 x 'ln -s /bin/true /usr/local/bin/labwc'
 echo "== installs"; x 'cat /install | sh' | tail -3
 x 'dpkg-query -W rackhud rackhud-pulse; cat /etc/apt/sources.list.d/rackhud.sources | tail -1; ls /usr/share/keyrings | grep rackhud'
 mkdebs 0.1.1; bash "$T/packaging/repo.sh" v0.1.1 >/dev/null
-echo "== upgrades"; x 'apt-get update -qq && apt-get install -y -qq --only-upgrade rackhud rackhud-pulse >/dev/null; dpkg-query -W rackhud rackhud-pulse'
+# RackHUD's own code, exactly as the Software update page uses it. Never refresh the list by hand here.
+x 'apt-get install -y -qq python3 >/dev/null 2>&1; mkdir -p /run/rackhud'
+status='from rackhud import system; s = system.update_status("0.1.0"); print(s); '
+py() { x "cd /app && PYTHONDONTWRITEBYTECODE=1 python3 -c '$1'"; }
+echo "== the check finds the new version"
+py "$status assert s[\"available\"] is None"
+py 'from rackhud import priv; priv.check_updates()'
+py "$status assert s[\"available\"] == \"0.1.1\" and s[\"checked\"] and not s[\"error\"]"
+x 'ls /var/lib/apt/lists | grep -q debian.org'  # other sources keep their lists
+echo "== upgrades"; py 'from rackhud import priv; priv.perform_update()'
+py "$status assert s[\"available\"] is None and s[\"checked\"] and not s[\"error\"]"
+x 'dpkg-query -W rackhud rackhud-pulse | tee /dev/stderr | grep -c "0.1.1$" | grep -qx 2'
 echo "== rejects a tampered index"; sed -i 's/^Version: 0.1.1/Version: 9.9.9/' "$T/packaging/out/repo/dists/stable/main/binary-arm64/Packages"; gzip -9nkf "$T/packaging/out/repo/dists/stable/main/binary-arm64/Packages"
 x 'rm -rf /var/lib/apt/lists/*; apt-get update 2>&1 | grep -E "^(E|W)|Hash|mismatch" | head -3; apt-cache policy rackhud | sed -n 2,3p'
 podman rm -f repo-test >/dev/null

@@ -97,6 +97,8 @@ class APITests(unittest.TestCase):
         self.assertEqual(self.request('POST', '/api/display', port=port, cookie=cookie, body={'mode': 'monitor'}, header=False)[0], 403)
         self.assertEqual(self.request('POST', '/api/display', port=port, cookie=cookie, body={'mode': 'monitor'})[0], 200)
         self.assertEqual(self.request('POST', '/api/power', port=port, cookie=cookie, body={'action': 'reboot'})[0], 403)
+        self.assertEqual(self.request('POST', '/api/update/check', port=port, cookie=cookie, body={})[0], 403)
+        self.assertEqual(self.request('POST', '/api/update/check', body={})[0], 200)
 
     def test_join_is_code_only_not_cookie(self):
         reply = self.request('POST', '/api/lab/join', body={})

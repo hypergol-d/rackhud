@@ -20,7 +20,7 @@ LAN_GET = {'state', 'countries', 'qr.svg', 'lab', 'lab/join', 'lab/scan', 'panel
 LAN_POST = {'display', 'display/test', 'lab/join', 'lab/scan', 'lab/remove'}
 LOCAL_GET = {'wifi', 'lab/admin', 'kiosk/next', 'update', 'factory'}
 LOCAL_POST = {'setup/account', 'setup/finish', 'system', 'wifi', 'display/trust', 'lan',
-              'panel/flash', 'panel/side', 'kiosk', 'power', 'update', 'factory'}
+              'panel/flash', 'panel/side', 'kiosk', 'power', 'update', 'update/check', 'factory'}
 OK = {'ok': True}
 
 
@@ -304,6 +304,9 @@ def post(handler, endpoint, body):
         if body['action'] not in ('reboot', 'poweroff'):
             raise APIError(400, 'Choose restart or shut down.')
         app.priv.call(body['action'])
+    elif endpoint == 'update/check':
+        fields(body, ())
+        app.priv.call('update_check')
     elif endpoint == 'update':
         fields(body, ())
         with app.changes:

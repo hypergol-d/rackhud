@@ -171,6 +171,29 @@ def install_shortcut():
         **identity, error='Could not copy the RackHUD desktop shortcut.')
 
 
+def check_updates():
+    """Refresh the package list for our source alone. Nothing else on the Pi does it."""
+    status = dict(busy=False, checking=False, error=None)
+    try:
+        source = next((p for p in SOURCES if p.is_file()), None)
+        check(source, 'The RackHUD update source is not installed.')
+        run(['apt-get', '-o', f'Dir::Etc::sourcelist={source}', '-o', 'Dir::Etc::sourceparts=-',
+             '-o', 'APT::Get::List-Cleanup=0', '-o', 'APT::Update::Error-Mode=any',
+             '-o', 'DPkg::Lock::Timeout=60', 'update'], timeout=120,
+            error='Could not check for updates. Check the network and try again.')
+        # Slow on a big package list, so the page reads the saved answer instead of asking apt again.
+        policy = run(['apt-cache', 'policy', 'rackhud'], timeout=60, env={**os.environ, 'LC_ALL': 'C'},
+                     error='Could not check for updates. Try again.')
+        found = dict(re.findall(r'^\s*(Installed|Candidate):\s*(\S+)', policy, re.M))
+        candidate = found.get('Candidate', '(none)')
+        status['available'] = candidate if candidate not in ('(none)', found.get('Installed')) else None
+        status['checked'] = int(time.time())
+    except PrivError as exc:
+        status['error'] = str(exc)
+    finally:
+        atomic_json(UPDATE_FILE, status, 0o644)
+
+
 def perform_update():
     # Only invoked by the fixed systemd-run command, never by a request argument.
     status = dict(busy=False, error=None)
@@ -182,6 +205,7 @@ def perform_update():
             error='Could not check for updates. Check the network and try again.')
         run(['apt-get', '-y', '-o', 'Dpkg::Options::=--force-confold', '--only-upgrade', 'install',
              'rackhud', 'rackhud-pulse'], timeout=1200, env=env, error='The update could not be installed.')
+        status['checked'] = int(time.time())
     except PrivError as exc:
         status['error'] = str(exc)
     finally:
@@ -192,7 +216,7 @@ class Helper:
     fields = {'account_status': (), 'create_account': ('name', 'password'), 'set_timezone': ('tz',),
               'set_country': ('country',), 'set_hostname': ('hostname',), 'set_ssh': ('enabled',),
               'wifi_scan': (), 'wifi_connect': ('ssid', 'password'), 'finish': (), 'reboot': (),
-              'poweroff': (), 'update': (), 'eeprom_get': (), 'eeprom_apply': ('values',),
+              'poweroff': (), 'update': (), 'update_check': (), 'eeprom_get': (), 'eeprom_apply': ('values',),
               'factory_report': ('text',)}
     eeprom = {'PSU_MAX_CURRENT': r'(?:0|3000|5000)', 'PCIE_PROBE': r'[01]',
               'BOOT_ORDER': r'0[xX][1234567efEF][01234567efEF]{0,7}'}
@@ -232,9 +256,9 @@ class Helper:
         if self.dev:
             LOG.info('Dev helper: %s', op)
             return self.simulate(op, values)
-        if op in ('create_account', 'update', 'eeprom_apply'):
+        if op in ('create_account', 'update', 'update_check', 'eeprom_apply'):
             # Separate systemd instances must not perform these operations concurrently.
-            with open(f'/run/rackhud/{op}.lock', 'a', encoding='utf-8') as lock:
+            with open(f'/run/rackhud/{op.removesuffix("_check")}.lock', 'a', encoding='utf-8') as lock:
                 try:
                     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError:
@@ -298,15 +322,16 @@ class Helper:
             install_shortcut()
         elif op in ('reboot', 'poweroff'):
             run(['systemd-run', '--quiet', '--collect', '--on-active=2s', '/usr/bin/systemctl', op])
-        elif op == 'update':
+        elif op in ('update', 'update_check'):
             active = subprocess.run(['systemctl', 'is-active', '--quiet', 'rackhud-update.service'], timeout=5)
-            check(active.returncode != 0, 'An update is already running.')
-            atomic_json(UPDATE_FILE, {'busy': True, 'error': None}, 0o644)
+            check(active.returncode != 0, 'An update or a check is already running.')
+            install = op == 'update'
+            atomic_json(UPDATE_FILE, {'busy': install, 'checking': not install, 'error': None}, 0o644)
             try:
                 run(['systemd-run', '--quiet', '--collect', '--unit=rackhud-update',
-                     '--setenv=PYTHONPATH=/usr/lib/rackhud', '/usr/bin/python3', '-m', 'rackhud.priv', '--update'])
+                     '--setenv=PYTHONPATH=/usr/lib/rackhud', '/usr/bin/python3', '-m', 'rackhud.priv', '--update' if install else '--check-updates'])
             except PrivError as exc:
-                atomic_json(UPDATE_FILE, {'busy': False, 'error': str(exc)}, 0o644)
+                atomic_json(UPDATE_FILE, {'busy': False, 'checking': False, 'error': str(exc)}, 0o644)
                 raise
         elif op == 'factory_report':
             report = FACTORY_FLAG.with_name('rackhud-report.txt')
@@ -371,6 +396,9 @@ class PrivClient:
 
 
 def main():
+    if sys.argv[1:] == ['--check-updates']:
+        check_updates()
+        return
     if sys.argv[1:] == ['--update']:
         perform_update()
         return
